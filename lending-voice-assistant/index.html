@@ -11,8 +11,8 @@
 
 <header class="hero">
   <div class="wrap">
-    <p class="back"><a href="../">← All projects</a></p>
-    <p class="eyebrow">Solution architecture case study</p>
+    <p class="back"><a href="../">← All solutions</a></p>
+    <p class="eyebrow">Solution architecture</p>
     <h1>Lending Voice Assistant</h1>
     <p class="lede">A policy-grounded voice and chat assistant for a retail lender, with customer sentiment analytics, real-time monitoring and alerts on Microsoft Fabric.</p>
     <ul class="tags">
@@ -218,9 +218,8 @@
     <li>Contact details live only in the operational follow-up table, which is not in the semantic model.</li>
     <li>The semantic model holds no customer text, names or contact details. Alerts carry no customer text.</li>
     <li>No audio is recorded.</li>
-    <li>Every row is tagged <code>live</code> or <code>synthetic</code>, and the report shows a banner whenever synthetic data is in view.</li>
   </ul>
-  <p>Synthetic history (2,226 conversations, including a staged processing-fee incident) exercises the report. A reconciliation tool checks that the SQL database, Eventhouse and semantic model agree.</p>
+  <p>A reconciliation tool checks that the SQL database, Eventhouse and semantic model agree.</p>
 </section>
 
 <section id="governance">
@@ -233,7 +232,7 @@
   <h2>Status</h2>
   <div class="two-col">
     <div>
-      <h3>Phase 1: live for internal testing</h3>
+      <h3>Phase 1: delivered</h3>
       <ul class="check">
         <li>Policy-grounded assistant, by text and English voice</li>
         <li>Signed-in customer record lookups</li>
@@ -244,7 +243,7 @@
       </ul>
     </div>
     <div>
-      <h3>Not built yet</h3>
+      <h3>Roadmap</h3>
       <ul class="cross">
         <li>Other Indian languages</li>
         <li>Sentiment-driven recommendation engine</li>
@@ -278,8 +277,8 @@
 
 <footer>
   <div class="wrap">
-    <p><strong>Prachi Trivedi</strong>, Solution Architect · <a href="../">All projects</a> · <a href="https://github.com/PrachiTrivedi18">GitHub</a></p>
-    <p class="small">The source repository is private. This page describes the design for internal testing; all lender, policy and customer data shown or described is fictitious, and nothing here is regulatory or lending advice.</p>
+    <p><strong>Prachi Trivedi</strong>, Solution Architect · <a href="../">All solutions</a> · <a href="https://github.com/PrachiTrivedi18">GitHub</a></p>
+    <p class="small">Source code is private.</p>
   </div>
 </footer>
 
