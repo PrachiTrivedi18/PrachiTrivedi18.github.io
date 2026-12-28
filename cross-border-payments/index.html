@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cross-Border Payment Compliance: Solution Architecture | Prachi Trivedi</title>
+<meta name="description" content="Solution architecture for RemitAI, a cross-border payments platform where AI agents run AML/CFT checks, multilingual sanctions screening and fraud detection, clearing legitimate transfers in hours instead of days.">
+<link rel="stylesheet" href="../style.css?v=4">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="name" href="../">Prachi Trivedi <span>· Solution Architect</span></a>
+    <nav><a href="../#solutions">Solutions</a><a href="https://github.com/PrachiTrivedi18">GitHub</a></nav>
+  </div>
+</header>
+
+<div class="wrap">
+
+<header class="title-block">
+  <p class="kicker">Solution architecture · Financial services</p>
+  <h1>Cross-Border Payment Compliance</h1>
+  <p class="subtitle">RemitAI is a cross-border payments platform. AI agents run the AML/CFT checks, sanctions screening and fraud detection on every international transfer. Clean payments clear automatically. Only suspicious payments go to a human analyst, and each one arrives with the evidence, the reasoning and the regulation that applies.</p>
+  <dl class="facts">
+    <div><dt>Users</dt><dd>Corporate customers, operations, compliance and treasury analysts</dd></div>
+    <div><dt>AI platform</dt><dd>Azure OpenAI GPT-4.1, with eight tool-calling agents on a shared ReAct runtime</dd></div>
+    <div><dt>Platform</dt><dd>12 Python microservices, Kafka, PostgreSQL and Redis</dd></div>
+    <div><dt>Status</dt><dd>Phase 1 delivered</dd></div>
+  </dl>
+</header>
+
+<div class="doc">
+
+<nav class="contents" aria-label="Contents">
+  <p>Contents</p>
+  <ol>
+    <li><a href="#context">Business problem</a></li>
+    <li><a href="#capabilities">AI capabilities</a></li>
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#lifecycle">Payment lifecycle</a></li>
+    <li><a href="#agents">The eight agents</a></li>
+    <li><a href="#screening">Tiered screening</a></li>
+    <li><a href="#regional">Regional design</a></li>
+    <li><a href="#security">Security</a></li>
+    <li><a href="#decisions">Decisions</a></li>
+    <li><a href="#roadmap">Roadmap</a></li>
+  </ol>
+</nav>
+
+<main class="body">
+
+<section id="context">
+  <h2>The business problem</h2>
+  <p class="lead">Most international transfers are legitimate, yet many of them wait days in compliance queues. Name-matching engines flag every near-miss against a sanctions list, and analysts must clear each alert by hand. Most alerts turn out to be false positives.</p>
+  <p>Asia-Pacific corridors make this harder. AML/CFT rules and reporting thresholds differ between countries. Sanctions lists name people in Chinese, Arabic, Cyrillic, Korean, Japanese and Thai scripts. Data protection laws limit where payment data may be stored or sent. A screening engine built only for Latin script misses true matches in other scripts and floods analysts with false ones.</p>
+  <h3>The brief</h3>
+  <p>Build an autonomous payment compliance capability made of five agentic functions: name matching, transaction pattern analysis, network analysis, risk scoring and auto-clearing. It also had to answer a regional question: how the system copes with Asia's different AML/CFT regimes, sanctions lists in many languages and cross-border data restrictions while keeping false positives low and clearing payments in real time across many banking corridors.</p>
+  <h3>Measures of success</h3>
+  <div class="table"><table>
+    <thead><tr><th>Measure</th><th>Target</th><th>How the architecture supports it</th></tr></thead>
+    <tbody>
+      <tr><td>Time to clear a legitimate payment</td><td>Under 2 hours, down from 3 days</td><td>Straight-through payments go from submission to settlement in seconds. Only real exceptions wait for a person.</td></tr>
+      <tr><td>False-positive alerts</td><td>95% fewer</td><td>Three screening tiers. Explainable auto-clear removes borderline matches the evidence doesn't support.</td></tr>
+      <tr><td>Sanctioned entities blocked</td><td>100%</td><td>Exact and fuzzy matching across scripts, and the pipeline holds a payment whenever screening can't finish.</td></tr>
+      <tr><td>Customer complaints about delays</td><td>90% fewer</td><td>Fast clearing, and customers can follow the live status of every payment.</td></tr>
+      <tr><td>Investigation workload</td><td>70% lower</td><td>Agents gather the evidence, cite the regulation and draft the SAR narrative before an analyst opens the case.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="figures">
+    <div><b>8</b><span>AI agents on one ReAct runtime</span></div>
+    <div><b>12</b><span>microservices, each with its own schema</span></div>
+    <div><b>3</b><span>screening tiers, with AI used last</span></div>
+    <div><b>~2 s</b><span>from submission to settlement for straight-through payments</span></div>
+  </div>
+</section>
+
+<section id="capabilities">
+  <h2>Key AI capabilities</h2>
+  <div class="table"><table>
+    <thead><tr><th>Capability</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td>Name matching</td><td>Seven fuzzy-matching algorithms score each party against OFAC SDN, UN, EU, UK OFSI and internal lists, after converting names from other scripts into a common form.</td></tr>
+      <tr><td>Transaction pattern analysis</td><td>Detects structuring, velocity spikes and other FATF typologies, using each country's own reporting thresholds.</td></tr>
+      <tr><td>Network analysis</td><td>Builds an entity graph to find hidden links between parties, such as shared accounts, addresses and directors.</td></tr>
+      <tr><td>Risk scoring</td><td>Combines screening, monitoring, customer due diligence and network risk into one decision: pass, hold or block.</td></tr>
+      <tr><td>Explainable auto-clearing</td><td>Clears borderline matches when the evidence disagrees, for example on entity type, date of birth, nationality or gender, and records every reason it used.</td></tr>
+      <tr><td>Regulatory filing</td><td>Drafts SAR, CTR and STR narratives that cite the typology and the law, and places them in an approval queue for an analyst.</td></tr>
+      <tr><td>Operations intelligence</td><td>Agents choose correspondent routes, check FX quotes, manage nostro liquidity, reconcile ledgers and diagnose failed workflow steps.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="architecture">
+  <h2>Architecture</h2>
+  <p>A Flask web application serves two portals: one for customers and one for operations and compliance staff. Behind them, 12 FastAPI microservices each own their own schema. An orchestration service runs every payment through a state machine. Agents call the model only through a provider-neutral interface, and they take their regulatory knowledge from a curated knowledge base.</p>
+
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 1000 585" role="img" aria-labelledby="cb-title cb-desc">
+        <title id="cb-title">Solution architecture</title>
+        <desc id="cb-desc">The customer portal and the operations portal call the orchestration service, which runs each payment through the gateway, screening, compliance, customer due diligence, FX and routing, and settlement services. Supporting services cover network analysis, reconciliation, reference data and regulatory knowledge. Eight AI agents on a shared ReAct runtime use Azure OpenAI through a model interface, together with a regulatory knowledge base and a decision audit log. Data is held in PostgreSQL, Redis and Kafka. Regulatory filings go to financial intelligence units.</desc>
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#1d3b5c"/>
+          </marker>
+          <style>
+            .lbl { font-size: 12px; letter-spacing: .1em; fill: #646d78; font-weight: 600; }
+            .box { fill: #fff; stroke: #b9c3ce; }
+            .key { fill: #1d3b5c; stroke: #1d3b5c; }
+            .agt { fill: #eef3f8; stroke: #9fb3c8; }
+            .grp { fill: none; stroke: #b9c3ce; stroke-dasharray: 4 4; }
+            .t { font-size: 15px; font-weight: 600; fill: #16191d; }
+            .a { font-size: 13px; font-weight: 600; fill: #16191d; }
+            .s { font-size: 12px; fill: #646d78; }
+            .key-t { font-size: 15px; font-weight: 600; fill: #fff; }
+            .key-s { font-size: 12px; fill: #d6e0ec; }
+            .ln { stroke: #1d3b5c; stroke-width: 1.4; fill: none; }
+            .note { font-size: 12px; fill: #1d3b5c; font-style: italic; }
+          </style>
+        </defs>
+
+        <text class="lbl" x="0" y="52">CHANNELS</text>
+        <text class="lbl" x="0" y="140">SERVICES</text>
+        <text class="s" x="0" y="158">12 microservices</text>
+        <text class="lbl" x="0" y="368">AGENTS</text>
+        <text class="s" x="0" y="386">ReAct runtime</text>
+        <text class="lbl" x="0" y="456">AI AND AUDIT</text>
+        <text class="lbl" x="0" y="544">DATA</text>
+
+        <rect class="box" x="160" y="18" width="270" height="60" rx="4"/>
+        <text class="t" x="174" y="43">Customer portal</text><text class="s" x="174" y="63">Payments, live tracking, FX rates</text>
+        <rect class="box" x="445" y="18" width="270" height="60" rx="4"/>
+        <text class="t" x="459" y="43">Operations portal</text><text class="s" x="459" y="63">Alerts, cases, filings, treasury</text>
+        <rect class="box" x="730" y="18" width="260" height="60" rx="4"/>
+        <text class="t" x="744" y="43">Regulators</text><text class="s" x="744" y="63">SAR · CTR · STR filings</text>
+
+        <line class="ln" x1="295" y1="78" x2="295" y2="112" marker-end="url(#arr)"/>
+        <line class="ln" x1="580" y1="78" x2="580" y2="112" marker-end="url(#arr)"/>
+        <line class="ln" x1="860" y1="112" x2="860" y2="80" marker-end="url(#arr)"/>
+        <text class="note" x="870" y="101">approved filings</text>
+
+        <rect class="grp" x="150" y="100" width="850" height="226" rx="6"/>
+        <rect class="key" x="160" y="114" width="830" height="48" rx="4"/>
+        <text class="key-t" x="176" y="135">Orchestration service</text>
+        <text class="key-s" x="176" y="153">Payment state machine · fast path for straight-through payments · exceptions to review · fails closed</text>
+        <line class="ln" x1="575" y1="162" x2="575" y2="174" marker-end="url(#arr)"/>
+
+        <rect class="box" x="160" y="176" width="130" height="64" rx="4"/>
+        <text class="t" x="172" y="200">Gateway</text><text class="s" x="172" y="220">ISO 20022 intake</text>
+        <rect class="box" x="300" y="176" width="130" height="64" rx="4"/>
+        <text class="t" x="312" y="200">Screening</text><text class="s" x="312" y="220">Sanctions, 3 tiers</text>
+        <rect class="box" x="440" y="176" width="130" height="64" rx="4"/>
+        <text class="t" x="452" y="200">Compliance</text><text class="s" x="452" y="220">AML monitoring</text>
+        <rect class="box" x="580" y="176" width="130" height="64" rx="4"/>
+        <text class="t" x="592" y="200">Customer</text><text class="s" x="592" y="220">CDD / KYC</text>
+        <rect class="box" x="720" y="176" width="130" height="64" rx="4"/>
+        <text class="t" x="732" y="200">FX, routing</text><text class="s" x="732" y="220">Quotes, paths</text>
+        <rect class="box" x="860" y="176" width="130" height="64" rx="4"/>
+        <text class="t" x="872" y="200">Settlement</text><text class="s" x="872" y="220">Nostro, netting</text>
+
+        <rect class="box" x="160" y="250" width="200" height="62" rx="4"/>
+        <text class="t" x="174" y="274">Network analysis</text><text class="s" x="174" y="294">Entity graph</text>
+        <rect class="box" x="370" y="250" width="200" height="62" rx="4"/>
+        <text class="t" x="384" y="274">Reconciliation</text><text class="s" x="384" y="294">Ledger matching</text>
+        <rect class="box" x="580" y="250" width="200" height="62" rx="4"/>
+        <text class="t" x="594" y="274">Reference data</text><text class="s" x="594" y="294">Corridors, data residency</text>
+        <rect class="box" x="790" y="250" width="200" height="62" rx="4"/>
+        <text class="t" x="804" y="274">Knowledge</text><text class="s" x="804" y="294">Regulatory retrieval</text>
+
+        <line class="ln" x1="575" y1="326" x2="575" y2="346" marker-end="url(#arr)"/>
+
+        <rect class="agt" x="160" y="348" width="96" height="44" rx="4"/><text class="a" x="170" y="375">CDD/KYC</text>
+        <rect class="agt" x="264" y="348" width="96" height="44" rx="4"/><text class="a" x="274" y="375">Monitoring</text>
+        <rect class="agt" x="368" y="348" width="96" height="44" rx="4"/><text class="a" x="378" y="375">FX</text>
+        <rect class="agt" x="472" y="348" width="96" height="44" rx="4"/><text class="a" x="482" y="375">Routing</text>
+        <rect class="agt" x="576" y="348" width="96" height="44" rx="4"/><text class="a" x="586" y="375">Settlement</text>
+        <rect class="agt" x="680" y="348" width="96" height="44" rx="4"/><text class="a" x="690" y="375">Orchestrator</text>
+        <rect class="agt" x="784" y="348" width="96" height="44" rx="4"/><text class="a" x="794" y="375">Network</text>
+        <rect class="agt" x="888" y="348" width="96" height="44" rx="4"/><text class="a" x="898" y="375">Reconcile</text>
+
+        <line class="ln" x1="575" y1="392" x2="575" y2="418" marker-end="url(#arr)"/>
+
+        <rect class="box" x="160" y="420" width="270" height="64" rx="4"/>
+        <text class="t" x="174" y="444">Azure OpenAI</text><text class="s" x="174" y="464">GPT-4.1 through a model interface</text>
+        <rect class="box" x="440" y="420" width="270" height="64" rx="4"/>
+        <text class="t" x="454" y="444">Regulatory knowledge base</text><text class="s" x="454" y="464">FATF, BSA/AML, AMLD6, PMLA, ISO 20022</text>
+        <rect class="box" x="720" y="420" width="270" height="64" rx="4"/>
+        <text class="t" x="734" y="444">Decision audit log</text><text class="s" x="734" y="464">Every AI decision, reasons, citations</text>
+
+        <line class="ln" x1="575" y1="484" x2="575" y2="506" marker-end="url(#arr)"/>
+
+        <rect class="box" x="160" y="508" width="270" height="64" rx="4"/>
+        <text class="t" x="174" y="532">PostgreSQL</text><text class="s" x="174" y="552">Schema per service, CQRS projections</text>
+        <rect class="box" x="440" y="508" width="270" height="64" rx="4"/>
+        <text class="t" x="454" y="532">Kafka</text><text class="s" x="454" y="552">Payment and compliance events</text>
+        <rect class="box" x="720" y="508" width="270" height="64" rx="4"/>
+        <text class="t" x="734" y="532">Redis</text><text class="s" x="734" y="552">Distributed cache and sessions</text>
+      </svg>
+    </div>
+    <figcaption>Figure 1. Logical architecture. Adapters for the cache, event bus and model can be swapped through configuration.</figcaption>
+  </figure>
+
+  <div class="table"><table>
+    <thead><tr><th>Component</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td>Portals</td><td>The customer portal handles payment initiation with live FX quotes, tracking, beneficiaries and statements. The operations portal covers payments, alerts, cases, the network graph, filings, netting, treasury, reconciliation and analytics. Each portal has its own separate session.</td></tr>
+      <tr><td>Orchestration</td><td>Runs the payment state machine, retries and replans failed steps, and moves exceptions into the review, repair or block queues.</td></tr>
+      <tr><td>Domain services</td><td>Gateway, screening, compliance, customer, FX, routing, settlement, network analysis, reconciliation, reference data and knowledge. Each service owns its data and has the same internal layout.</td></tr>
+      <tr><td>Shared library</td><td>Ports and adapters, the ReAct agent runtime, middleware, data-residency rules, the decision audit and a model registry.</td></tr>
+      <tr><td>Observability</td><td>Correlation IDs passed across every service, structured logs, OpenTelemetry traces, Prometheus metrics and alerting rules.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="lifecycle">
+  <h2>Payment lifecycle</h2>
+  <p>The orchestration service runs every payment through the same sequence. Straight-through payments take the fast path from start to finish. An exception at any step sends the payment to the right queue and does not block other payments.</p>
+  <ol class="pipeline">
+    <li><strong>Receive and validate.</strong> The gateway accepts an ISO 20022 instruction, checks it and rejects likely duplicates. <span class="tag">Code</span></li>
+    <li class="model"><strong>Customer due diligence.</strong> The CDD/KYC agent rates customer risk and sets the due-diligence tier. <span class="tag">Model</span></li>
+    <li class="model"><strong>Screen and monitor.</strong> Sanctions screening runs through three tiers. Transaction monitoring and network risk are scored, and the result is pass, hold or block. <span class="tag">Model</span></li>
+    <li><strong>Convert.</strong> FX conversion at the quoted rate, with the FX agent checking for anomalies. <span class="tag">Code</span></li>
+    <li class="model"><strong>Route.</strong> Straight-through payments use the preferred path. For exceptions, the routing agent chooses the correspondent path. <span class="tag">Model</span></li>
+    <li><strong>Settle.</strong> Settlement against nostro accounts, with netting, and the status sent back to the customer. <span class="tag">Code</span></li>
+  </ol>
+  <p class="principle">The pipeline fails closed. If screening errors out or can't be reached, the payment is held for review. It never passes automatically.</p>
+</section>
+
+<section id="agents">
+  <h2>The eight agents</h2>
+  <p>All agents run on one ReAct runtime. It limits how many tools an agent may call, rejects answers not grounded in tool results, and returns a structured result with the decision, confidence, reasoning and regulatory citations.</p>
+  <div class="table"><table>
+    <thead><tr><th>Agent</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td>CDD/KYC</td><td>Customer risk rating, due-diligence tier and beneficial-ownership checks</td></tr>
+      <tr><td>Transaction monitoring</td><td>Structuring, velocity and other FATF typologies; drafts SAR narratives</td></tr>
+      <tr><td>FX</td><td>Quote, spread and rate-anomaly checks</td></tr>
+      <tr><td>Routing</td><td>Chooses the correspondent path when a payment can't go straight through</td></tr>
+      <tr><td>Settlement</td><td>Nostro liquidity and settlement exceptions</td></tr>
+      <tr><td>Orchestrator</td><td>Diagnoses failed workflow steps and recommends retry, replan or escalation</td></tr>
+      <tr><td>Network analysis</td><td>Hidden links between entities, such as shared accounts, addresses and directors</td></tr>
+      <tr><td>Reconciliation</td><td>Matches ledger and statement entries the rules couldn't match</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="screening">
+  <h2>Tiered screening: how false positives fall</h2>
+  <p class="principle">Deterministic rules handle most of the traffic. AI looks only at the cases that need judgment.</p>
+  <div class="table"><table>
+    <thead><tr><th>Tier</th><th>Method</th><th>Outcome</th></tr></thead>
+    <tbody>
+      <tr><td>1 · Deterministic</td><td>Exact and rule-based matching against OFAC SDN, UN, EU, UK OFSI and internal lists</td><td>Clear passes and exact hits decided in milliseconds</td></tr>
+      <tr><td>2 · ML scoring</td><td>Seven fuzzy-matching algorithms score near-misses, then explainable auto-clear is applied</td><td>Borderline matches cleared when the evidence disagrees, with every reason recorded</td></tr>
+      <tr><td>3 · AI agent</td><td>The agent examines the case with its tools and reads the relevant regulation</td><td>Clear, escalate or block, with the regulation it relied on</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Explainable auto-clear</h3>
+  <p>Each piece of evidence that argues against a match adds to a mismatch score. The factors are a different entity type (a person against a vessel or company), a date of birth or nationality that doesn't match, a gender that doesn't match, weak agreement between the matching algorithms, a score only just over the threshold, and very common names. When the mismatch score is high enough, the alert is cleared and every reason is recorded, so an auditor can see why.</p>
+  <h3>Human in the loop</h3>
+  <p>Held payments arrive in the operations portal with the screening evidence, the agent's reasoning and its citations. Analysts' decisions are recorded as feedback for the models. SAR, CTR and STR filings are drafted by the agent but sent to a regulator only after an analyst approves them.</p>
+</section>
+
+<section id="regional">
+  <h2>Regional design decisions</h2>
+  <div class="table"><table>
+    <thead><tr><th>Challenge</th><th>Architectural response</th></tr></thead>
+    <tbody>
+      <tr><td>Sanctions lists in many scripts</td><td>Names are normalised before matching: Chinese (Pinyin, Simplified and Traditional, Wade-Giles), Arabic, Cyrillic, Korean, Japanese and Thai.</td></tr>
+      <tr><td>Different AML/CFT regimes</td><td>A regime detector applies each corridor's thresholds and filing rules, covering FinCEN (US), FIU-IND/FINnet (India), goAML (EU) and 12 Asia-Pacific jurisdictions.</td></tr>
+      <tr><td>Cross-border data restrictions</td><td>A data-residency registry, written as code, enforces where payment data may be stored or transferred, under RBI 2018, GDPR, PIPL and others.</td></tr>
+      <tr><td>Real-time clearing</td><td>A synchronous fast path handles straight-through payments, and exceptions are handled asynchronously. CQRS read projections, daily partitions and a multi-tier cache keep screening within its latency budget.</td></tr>
+      <tr><td>Regulatory explainability</td><td>Every agent decision cites its regulatory source and is written to the decision audit log.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="security">
+  <h2>Security and responsible AI</h2>
+  <div class="two-col">
+    <div>
+      <h3>Security</h3>
+      <ul>
+        <li>Each portal has its own session. Customers can't reach operations pages, and staff can't reach customer pages.</li>
+        <li>CORS limited to configured origins, and security headers on every response.</li>
+        <li>Exceptions are handled in one place. Callers get structured errors and never see internal details.</li>
+        <li>Correlation IDs on every request give a full audit trail.</li>
+        <li>Models are reached with Microsoft Entra ID; secrets stay out of source control.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Responsible AI</h3>
+      <ul>
+        <li>The AI recommends. An analyst decides every held payment and every filing.</li>
+        <li>If the model can't be reached, agents escalate. They never clear a payment on their own.</li>
+        <li>Every auto-clear records its reasons.</li>
+        <li>Decisions cite the regulation they rely on.</li>
+        <li>Analyst outcomes are recorded as feedback for the models.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="decisions">
+  <h2>Key architecture decisions</h2>
+
+  <div class="decision">
+    <h3>AI as the last tier, not the first</h3>
+    <dl>
+      <dt>Decision</dt><dd>Deterministic rules and ML scoring decide most screening; agents see only real alerts.</dd>
+      <dt>Rationale</dt><dd>It keeps latency and cost predictable at payment volumes, and puts model reasoning where it adds the most value.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Explainable auto-clear</h3>
+    <dl>
+      <dt>Decision</dt><dd>Borderline matches are cleared only by scoring evidence that argues against the match, and every reason is recorded.</dd>
+      <dt>Rationale</dt><dd>It cuts false positives sharply while giving auditors a clear reason for every clearance.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Fail closed</h3>
+    <dl>
+      <dt>Decision</dt><dd>When screening errors, times out or returns no answer, the payment is put on hold for review.</dd>
+      <dt>Rationale</dt><dd>A payment that was never screened must never settle. The 100% blocking target depends on it.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>A provider-neutral model interface</h3>
+    <dl>
+      <dt>Decision</dt><dd>Agents use a model port, never a vendor SDK; Azure OpenAI, OpenAI or a local model are selected by configuration.</dd>
+      <dt>Rationale</dt><dd>The bank can change its model provider or host one in-region for data residency, and the agent code stays the same.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Hybrid synchronous and event-driven flow</h3>
+    <dl>
+      <dt>Decision</dt><dd>Straight-through payments take a synchronous fast path. Exceptions and downstream updates go through Kafka events.</dd>
+      <dt>Rationale</dt><dd>Clean payments clear in seconds, and slow investigations never hold up the queue.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Data residency as code</h3>
+    <dl>
+      <dt>Decision</dt><dd>Residency rules for each jurisdiction live in a versioned registry that every service checks.</dd>
+      <dt>Rationale</dt><dd>Storage and transfer restrictions are enforced the same way in every corridor and can be audited as the rules change.</dd>
+    </dl>
+  </div>
+</section>
+
+<section id="roadmap">
+  <h2>Delivery and roadmap</h2>
+  <div class="two-col">
+    <div>
+      <h3>Phase 1: delivered</h3>
+      <ul>
+        <li>End-to-end payment pipeline across 12 microservices</li>
+        <li>Eight AI agents on a shared ReAct runtime</li>
+        <li>Three-tier sanctions screening with explainable auto-clear</li>
+        <li>Transaction monitoring, network analysis and risk scoring</li>
+        <li>SAR, CTR and STR drafting with an analyst approval queue</li>
+        <li>Customer and operations portals, settlement netting, treasury and reconciliation</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Next phases</h3>
+      <ul>
+        <li>Direct electronic filing to FinCEN, FINnet and goAML in their XML schemas</li>
+        <li>Retraining the scoring models on analyst decisions</li>
+        <li>Graph database for network analysis at scale</li>
+        <li>More Asia-Pacific corridors and instant-payment rails</li>
+        <li>Managed cloud deployment with autoscaling</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+</main>
+</div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Prachi Trivedi · Solution Architect</span>
+    <span><a href="../">All solutions</a> · <a href="https://github.com/PrachiTrivedi18">GitHub</a></span>
+  </div>
+</footer>
+
+</body>
+</html>
