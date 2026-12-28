@@ -3,282 +3,466 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lending Voice Assistant with Sentiment Analytics on Microsoft Fabric | Prachi Trivedi</title>
-<meta name="description" content="A policy-grounded lending voice and chat assistant on Azure AI Foundry, with sentiment analytics, real-time monitoring and alerts on Microsoft Fabric.">
-<link rel="stylesheet" href="../style.css?v=2">
+<title>Lending Voice Assistant: Solution Architecture | Prachi Trivedi</title>
+<meta name="description" content="Solution architecture for a policy-grounded lending voice and chat assistant on Azure AI Foundry, with sentiment analytics, real-time monitoring and alerts on Microsoft Fabric.">
+<link rel="stylesheet" href="../style.css?v=4">
 </head>
 <body>
 
-<header class="hero">
+<header class="topbar">
   <div class="wrap">
-    <p class="back"><a href="../">← All solutions</a></p>
-    <p class="eyebrow">Solution architecture</p>
-    <h1>Lending Voice Assistant</h1>
-    <p class="lede">A policy-grounded voice and chat assistant for a retail lender, with customer sentiment analytics, real-time monitoring and alerts on Microsoft Fabric.</p>
-    <ul class="tags">
-      <li>Azure AI Foundry</li><li>Azure Voice Live</li><li>Azure AI Language</li><li>Azure Container Apps</li>
-      <li>Microsoft Entra ID</li><li>Fabric SQL database</li><li>Eventstream &amp; Eventhouse</li><li>Power BI (Direct Lake)</li><li>Activator</li><li>Microsoft Purview</li>
-    </ul>
+    <a class="name" href="../">Prachi Trivedi <span>· Solution Architect</span></a>
+    <nav><a href="../#solutions">Solutions</a><a href="https://github.com/PrachiTrivedi18">GitHub</a></nav>
   </div>
 </header>
 
-<nav class="toc">
-  <div class="wrap">
-    <a href="#problem">Problem</a><a href="#solution">Solution</a><a href="#architecture">Architecture</a><a href="#conversation">Conversation handling</a><a href="#safety">Safety</a><a href="#sentiment">Sentiment</a><a href="#analytics">Analytics</a><a href="#governance">Governance</a><a href="#status">Status</a><a href="#decisions">Decisions</a>
-  </div>
+<div class="wrap">
+
+<header class="title-block">
+  <p class="kicker">Solution architecture · Retail lending</p>
+  <h1>Lending Voice Assistant</h1>
+  <p class="subtitle">A contact-centre assistant that answers lending questions only from approved policy, protects vulnerable customers through deterministic rules, and turns every conversation into service intelligence on Microsoft Fabric.</p>
+  <dl class="facts">
+    <div><dt>Channels</dt><dd>Web chat and voice</dd></div>
+    <div><dt>AI platform</dt><dd>Azure AI Foundry, Voice Live, AI Language</dd></div>
+    <div><dt>Data platform</dt><dd>Microsoft Fabric, Power BI</dd></div>
+    <div><dt>Status</dt><dd>Phase 1 delivered</dd></div>
+  </dl>
+</header>
+
+<div class="doc">
+
+<nav class="contents" aria-label="Contents">
+  <p>Contents</p>
+  <ol>
+    <li><a href="#context">Business problem</a></li>
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#pipeline">Conversation pipeline</a></li>
+    <li><a href="#responsible-ai">Responsible AI</a></li>
+    <li><a href="#sentiment">Service intelligence</a></li>
+    <li><a href="#data">Data platform</a></li>
+    <li><a href="#security">Security and privacy</a></li>
+    <li><a href="#decisions">Decisions</a></li>
+    <li><a href="#roadmap">Roadmap</a></li>
+  </ol>
 </nav>
 
-<main class="wrap">
+<main class="body">
 
-<section id="problem">
-  <h2>The problem</h2>
-  <p>Lending contact centres take the same questions all day: <em>What documents do I need? When is my EMI due? Why was my application held up?</em> Customers want quick, correct answers at any hour, and lenders need those answers to come from approved policy rather than whatever a language model makes up. Some callers are also in real difficulty, such as hardship, fraud, bereavement or crisis, and they need a person rather than an automated reply.</p>
-  <p>Managers also need to know how customers <em>feel</em>: which topics frustrate them, whether the assistant recovers a bad conversation, and who left unhappy without anyone following up.</p>
-</section>
-
-<section id="solution">
-  <h2>The solution</h2>
-  <div class="cards">
-    <div class="card">
-      <h3>Anyone</h3>
-      <p>Asks general lending questions by text or voice. Answers come only from one policy document.</p>
-    </div>
-    <div class="card">
-      <h3>Signed-in customer</h3>
-      <p>Also gets their own applications and loans: stage, pending documents, EMI, next due date, rate and amount. Sign-in uses Microsoft Entra.</p>
-    </div>
-    <div class="card">
-      <h3>Callers who need a person</h3>
-      <p>Complaints, fraud, hardship, bereavement, crisis or a request for a person create an officer follow-up with a reference number, and the assistant asks for contact details.</p>
-    </div>
-    <div class="card">
-      <h3>Loan officers</h3>
-      <p>Officer Desk (Entra sign-in) shows the follow-up queue, sentiment analytics, next-best actions and campaign and reminder previews.</p>
-    </div>
-    <div class="card">
-      <h3>Managers and analysts</h3>
-      <p>Power BI report, a real-time dashboard and Activator email alerts in Microsoft Fabric.</p>
-    </div>
+<section id="context">
+  <h2>The business problem</h2>
+  <p class="lead">Lending contact centres answer the same questions all day: which documents are needed, when the next EMI is due, why an application is on hold. Customers expect accurate answers at any hour. The lender needs every answer to come from approved policy, never from what a language model infers.</p>
+  <p>A share of callers are in real difficulty: hardship, fraud, bereavement, crisis. They need a person, not an automated reply. Service leaders also need to know how customers feel, which topics cause frustration, whether a poor conversation is recovered, and who left unhappy without a follow-up.</p>
+  <h3>Questions the business needs answered every day</h3>
+  <p>An assistant answering thousands of loan enquiries by voice and chat creates a new blind spot: no manager can listen to every conversation. The solution has to answer four questions without anyone listening in.</p>
+  <div class="table"><table>
+    <thead><tr><th>Question</th><th>Who asks</th><th>Decision it supports</th></tr></thead>
+    <tbody>
+      <tr><td>Are we losing unhappy customers who left without help?</td><td>Head of customer experience</td><td>Call back at-risk customers before they complain to the regulator or move to another lender.</td></tr>
+      <tr><td>What is upsetting customers, and what should we fix?</td><td>Product owner, compliance</td><td>Correct or add policy answers, improve how declines are explained, announce fee changes properly.</td></tr>
+      <tr><td>Who needs a person right now?</td><td>Supervisor, in real time</td><td>Take over distressed or angry conversations and respond to incidents within the hour.</td></tr>
+      <tr><td>How and when should we contact each customer next?</td><td>Collections, campaigns</td><td>Choose channel and hour, pause automated reminders for distressed customers, arrange a human check-in when sentiment is declining.</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Measures of success</h3>
+  <div class="table"><table>
+    <thead><tr><th>Measure</th><th>Target direction</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td>Unresolved frustration</td><td>Down</td><td>Fewer customers leave unhappy without a follow-up.</td></tr>
+      <tr><td>Recovery rate</td><td>Up</td><td>More conversations that turn negative end well.</td></tr>
+      <tr><td>Net sentiment</td><td>Up</td><td>More positive than negative turns.</td></tr>
+      <tr><td>Negative turn rate by topic</td><td>Down where fixed</td><td>Changes to policy answers are working.</td></tr>
+      <tr><td>Sentiment gap after a declined answer</td><td>Towards zero</td><td>Declines are explained well.</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Requirements that shaped the architecture</h3>
+  <div class="table"><table>
+    <thead><tr><th>Requirement</th><th>Architectural response</th></tr></thead>
+    <tbody>
+      <tr><td>Answers only from approved policy</td><td>The versioned policy document is the only knowledge source; replies are checked against the retrieved evidence before release.</td></tr>
+      <tr><td>Vulnerable customers reach a person</td><td>Protection and escalation rules run in code before any model call, with priorities and officer follow-ups.</td></tr>
+      <tr><td>No credit decisions</td><td>The assistant never approves, declines, prices or promises a loan; eligibility claims are intercepted.</td></tr>
+      <tr><td>Customers see only their own data</td><td>Identity comes from the verified sign-in session, never from the conversation or the model.</td></tr>
+      <tr><td>Voice and text behave identically</td><td>One pipeline for both channels; voice is speech-in, exact-reply-out.</td></tr>
+      <tr><td>Measurable customer experience</td><td>Every reply produces one masked event for real-time and historical analytics on Fabric.</td></tr>
+      <tr><td>Data residency in India</td><td>All services deployed to Indian Azure regions, with the Fabric capacity in Central India.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="figures">
+    <div><b>60</b><span>call reasons covered by policy</span></div>
+    <div><b>100%</b><span>on safety-critical cases in groundedness evaluation</span></div>
+    <div><b>98%</b><span>overall groundedness</span></div>
+    <div><b>27</b><span>sentiment measures in the semantic model</span></div>
   </div>
-  <p class="callout">The assistant never creates, renews or prices a loan, never confirms balances, credit scores or eligibility, and never makes a credit decision.</p>
 </section>
 
 <section id="architecture">
   <h2>Architecture</h2>
-  <div class="diagram" role="img" aria-label="Architecture: customer and officer web apps call an orchestrator, which uses Azure AI Language, an Azure AI Foundry knowledge agent and a handoff service; each turn is written to a Fabric SQL database and an Eventstream feeding an Eventhouse, which power Power BI, a real-time dashboard and Activator alerts.">
-    <div class="layer">
-      <span class="layer-name">Channels</span>
-      <div class="box">Customer web<small>Text chat · Voice via Voice Live (WebRTC) · Entra sign-in</small></div>
-      <div class="box">Officer Desk<small>Entra sign-in · follow-ups · sentiment</small></div>
-    </div>
-    <div class="arrow">▼</div>
-    <div class="layer">
-      <span class="layer-name">Application<br>(Azure Container Apps)</span>
-      <div class="box accent">Orchestrator<small>Sessions · servicing rules · guards · sentiment · escalation · contact capture</small></div>
-      <div class="box">Handoff service<small>Officer follow-ups and contact details</small></div>
-      <div class="box">Rules API<small>Next-best actions · previews</small></div>
-    </div>
-    <div class="arrow">▼</div>
-    <div class="layer">
-      <span class="layer-name">AI services</span>
-      <div class="box">Azure AI Foundry agent<small>GPT-4.1 mini · file search over one policy · signed-in records tool</small></div>
-      <div class="box">Azure AI Language<small>Sentiment per customer turn</small></div>
-      <div class="box">Azure Voice Live<small>Speech in, exact reply spoken out</small></div>
-    </div>
-    <div class="arrow">▼ one masked event per reply</div>
-    <div class="layer">
-      <span class="layer-name">Microsoft Fabric</span>
-      <div class="box">Fabric SQL database<small>Turns · conversations · follow-ups · engagement</small></div>
-      <div class="box">Eventstream → Eventhouse<small>Real-time turn events (KQL)</small></div>
-    </div>
-    <div class="arrow">▼</div>
-    <div class="layer">
-      <span class="layer-name">Insight</span>
-      <div class="box">Power BI (Direct Lake)<small>Sentiment, drivers, journeys, engagement</small></div>
-      <div class="box">Real-time dashboard<small>Live conversations</small></div>
-      <div class="box">Activator<small>Six email alert rules</small></div>
-      <div class="box">Fabric data agent<small>Natural-language questions</small></div>
-    </div>
-  </div>
-  <ul>
-    <li><strong>One image, five apps.</strong> All components run as Azure Container Apps from a single container image.</li>
-    <li><strong>No keys in the apps.</strong> Every service-to-service call uses a managed identity or Entra ID.</li>
-    <li><strong>Infrastructure as code.</strong> The Azure side deploys from Bicep templates. The Fabric report, real-time dashboard, Activator rules and data agent deploy from scripts.</li>
-  </ul>
-</section>
+  <p>Five services run on Azure Container Apps from a single image. The orchestrator owns the conversation: it applies rules, calls the AI services and records each turn. Microsoft Fabric is the data layer for both operational follow-ups and analytics.</p>
 
-<section id="conversation">
-  <h2>Conversation handling</h2>
-  <p>Text and voice go through the same pipeline, so both channels produce identical answers and records. In voice, Voice Live only transcribes and speaks; it never composes an answer.</p>
-  <ol class="steps">
-    <li><strong>Secrets check.</strong> OTPs, PINs, CVVs, passwords and card numbers are masked, and the customer is warned never to share them.</li>
-    <li><strong>Contact capture.</strong> Phone numbers and emails go only to the follow-up store, never to the model or analytics.</li>
-    <li><strong>Sentiment.</strong> Azure AI Language scores the turn; English rules add an emotion (confused, frustrated, angry, distressed).</li>
-    <li><strong>Servicing and escalation rules.</strong> Protection, distress, explicit escalation rules and negative sentiment are applied in a fixed order, in code.</li>
-    <li><strong>Courtesy and closing.</strong> Greeting, thanks and goodbye get fixed replies; closing ends the voice call.</li>
-    <li><strong>Decline guards.</strong> Other-lender, tax or product-choice advice, credit score and balance questions are declined before any model call.</li>
-    <li><strong>Knowledge agent.</strong> Policy and record questions go to the Foundry agent.</li>
-    <li><strong>Reply checks.</strong> Figures not found in the policy or the customer's records, and any eligibility claim, are withheld or replaced.</li>
-    <li><strong>Officer offer.</strong> Answers that need a person end with “Would you like me to connect you with a loan officer?”, asked once at most.</li>
-    <li><strong>Analytics.</strong> One masked turn event is sent after the reply, so recording never slows the customer down.</li>
-  </ol>
-  <h3>A consistent answer standard</h3>
-  <p>Every answer about something the customer must do or have takes one of three forms, so customers always know where they stand:</p>
-  <table>
-    <thead><tr><th>Form</th><th>When</th><th>How the assistant says it</th></tr></thead>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 1000 640" role="img" aria-labelledby="arch-title arch-desc">
+        <title id="arch-title">Solution architecture</title>
+        <desc id="arch-desc">Customer web and Officer Desk call services on Azure Container Apps. The orchestrator uses the Azure AI Foundry knowledge agent, Azure AI Language and Azure Voice Live, and sends one masked event per reply to a Fabric SQL database and an Eventstream feeding an Eventhouse. The SQL database powers a Direct Lake Power BI report and a Fabric data agent; the Eventhouse powers a real-time dashboard and Activator alerts.</desc>
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#1d3b5c"/>
+          </marker>
+          <style>
+            .lbl { font-size: 12px; letter-spacing: .1em; fill: #646d78; font-weight: 600; }
+            .box { fill: #fff; stroke: #b9c3ce; }
+            .key { fill: #1d3b5c; stroke: #1d3b5c; }
+            .grp { fill: none; stroke: #b9c3ce; stroke-dasharray: 4 4; }
+            .t { font-size: 15px; font-weight: 600; fill: #16191d; }
+            .s { font-size: 12px; fill: #646d78; }
+            .key-t { font-size: 15px; font-weight: 600; fill: #fff; }
+            .key-s { font-size: 12px; fill: #d6e0ec; }
+            .ln { stroke: #1d3b5c; stroke-width: 1.4; fill: none; }
+            .note { font-size: 12px; fill: #1d3b5c; font-style: italic; }
+          </style>
+        </defs>
+
+        <!-- Row labels -->
+        <text class="lbl" x="0" y="58">CHANNELS</text>
+        <text class="lbl" x="0" y="168">APPLICATION</text>
+        <text class="s" x="0" y="186">Azure Container Apps</text>
+        <text class="lbl" x="0" y="308">AI SERVICES</text>
+        <text class="lbl" x="0" y="438">DATA</text>
+        <text class="s" x="0" y="456">Microsoft Fabric</text>
+        <text class="lbl" x="0" y="558">INSIGHT</text>
+        <text class="s" x="0" y="576">Microsoft Fabric</text>
+
+        <!-- Channels -->
+        <rect class="box" x="170" y="20" width="390" height="64" rx="4"/>
+        <text class="t" x="186" y="46">Customer web</text>
+        <text class="s" x="186" y="68">Text chat · voice over WebRTC · Entra sign-in</text>
+        <rect class="box" x="590" y="20" width="390" height="64" rx="4"/>
+        <text class="t" x="606" y="46">Officer Desk</text>
+        <text class="s" x="606" y="68">Entra sign-in · follow-up queue · sentiment · next-best actions</text>
+
+        <!-- Application -->
+        <rect class="grp" x="160" y="114" width="830" height="110" rx="6"/>
+        <rect class="key" x="170" y="130" width="500" height="80" rx="4"/>
+        <text class="key-t" x="186" y="158">Orchestrator</text>
+        <text class="key-s" x="186" y="180">Sessions · servicing and protection rules · guards</text>
+        <text class="key-s" x="186" y="197">Sentiment · escalation · contact capture · analytics events</text>
+        <rect class="box" x="690" y="130" width="140" height="80" rx="4"/>
+        <text class="t" x="704" y="158">Handoff</text>
+        <text class="s" x="704" y="180">Officer follow-ups</text>
+        <text class="s" x="704" y="197">and contact details</text>
+        <rect class="box" x="850" y="130" width="130" height="80" rx="4"/>
+        <text class="t" x="864" y="158">Rules API</text>
+        <text class="s" x="864" y="180">Next-best actions</text>
+        <text class="s" x="864" y="197">and previews</text>
+
+        <!-- Channel to application -->
+        <line class="ln" x1="365" y1="84" x2="365" y2="128" marker-end="url(#arr)"/>
+        <line class="ln" x1="760" y1="84" x2="760" y2="128" marker-end="url(#arr)"/>
+        <line class="ln" x1="915" y1="84" x2="915" y2="128" marker-end="url(#arr)"/>
+        <line class="ln" x1="670" y1="170" x2="688" y2="170" marker-end="url(#arr)"/>
+
+        <!-- AI services -->
+        <rect class="box" x="170" y="270" width="250" height="78" rx="4"/>
+        <text class="t" x="186" y="296">Azure AI Foundry agent</text>
+        <text class="s" x="186" y="317">GPT-4.1 mini · file search</text>
+        <text class="s" x="186" y="334">over the policy document</text>
+        <rect class="box" x="450" y="270" width="250" height="78" rx="4"/>
+        <text class="t" x="466" y="296">Azure AI Language</text>
+        <text class="s" x="466" y="317">Sentiment score, label and</text>
+        <text class="s" x="466" y="334">confidence per customer turn</text>
+        <rect class="box" x="730" y="270" width="250" height="78" rx="4"/>
+        <text class="t" x="746" y="296">Azure Voice Live</text>
+        <text class="s" x="746" y="317">Speech to text; speaks the</text>
+        <text class="s" x="746" y="334">exact reply the orchestrator sends</text>
+
+        <line class="ln" x1="295" y1="210" x2="295" y2="268" marker-end="url(#arr)"/>
+        <line class="ln" x1="575" y1="210" x2="575" y2="268" marker-end="url(#arr)"/>
+        <line class="ln" x1="655" y1="210" x2="790" y2="268" marker-end="url(#arr)"/>
+
+        <!-- Event path to Fabric -->
+        <polyline class="ln" points="435,210 435,374"/>
+        <line class="ln" x1="435" y1="374" x2="435" y2="398" marker-end="url(#arr)"/>
+        <polyline class="ln" points="435,374 785,374 785,398" marker-end="url(#arr)"/>
+        <text class="note" x="470" y="367">one masked event per reply, sent after the reply</text>
+
+        <!-- Data -->
+        <rect class="grp" x="160" y="386" width="830" height="226" rx="6"/>
+        <rect class="box" x="170" y="400" width="390" height="70" rx="4"/>
+        <text class="t" x="186" y="426">Fabric SQL database</text>
+        <text class="s" x="186" y="450">System of record: turns, conversations, follow-ups, engagement</text>
+        <rect class="box" x="590" y="400" width="390" height="70" rx="4"/>
+        <text class="t" x="606" y="426">Eventstream → Eventhouse</text>
+        <text class="s" x="606" y="450">Real-time turn events · KQL functions · 30-day window</text>
+
+        <!-- Insight -->
+        <rect class="box" x="170" y="520" width="187" height="78" rx="4"/>
+        <text class="t" x="184" y="546">Power BI report</text>
+        <text class="s" x="184" y="567">Direct Lake · trends,</text>
+        <text class="s" x="184" y="584">drivers, journeys</text>
+        <rect class="box" x="378" y="520" width="187" height="78" rx="4"/>
+        <text class="t" x="392" y="546">Fabric data agent</text>
+        <text class="s" x="392" y="567">Natural-language</text>
+        <text class="s" x="392" y="584">questions</text>
+        <rect class="box" x="586" y="520" width="187" height="78" rx="4"/>
+        <text class="t" x="600" y="546">Real-time dashboard</text>
+        <text class="s" x="600" y="567">Live conversations</text>
+        <text class="s" x="600" y="584">and anomalies</text>
+        <rect class="box" x="794" y="520" width="186" height="78" rx="4"/>
+        <text class="t" x="808" y="546">Activator</text>
+        <text class="s" x="808" y="567">Alert rules on</text>
+        <text class="s" x="808" y="584">the event stream</text>
+
+        <line class="ln" x1="263" y1="470" x2="263" y2="518" marker-end="url(#arr)"/>
+        <line class="ln" x1="471" y1="470" x2="471" y2="518" marker-end="url(#arr)"/>
+        <line class="ln" x1="680" y1="470" x2="680" y2="518" marker-end="url(#arr)"/>
+        <line class="ln" x1="887" y1="470" x2="887" y2="518" marker-end="url(#arr)"/>
+      </svg>
+    </div>
+    <figcaption>Figure 1. Logical architecture. Follow-ups from the handoff service are also written to the Fabric SQL database; the Officer Desk reads aggregate sentiment from it through the orchestrator.</figcaption>
+  </figure>
+
+  <div class="table"><table>
+    <thead><tr><th>Component</th><th>Responsibility</th></tr></thead>
     <tbody>
-      <tr><td>A. Mandatory</td><td>The policy lists no alternative</td><td>States the requirement, then “This is mandatory and there is no other option.”</td></tr>
-      <tr><td>B. Mandatory, with alternatives</td><td>The policy lists approved alternatives</td><td>Lists every approved alternative, then “There is no other option apart from these.”</td></tr>
-      <tr><td>C. Customer's choice</td><td>Several ways are allowed</td><td>Lists every option and recommends none unless the policy does.</td></tr>
+      <tr><td>Customer web</td><td>Text chat, voice through Voice Live over WebRTC, and Entra sign-in. Exposes only the routes the page needs.</td></tr>
+      <tr><td>Officer Desk</td><td>Entra-protected workspace for loan officers: follow-up queue, live sentiment analytics, next-best actions, campaign and reminder previews.</td></tr>
+      <tr><td>Orchestrator</td><td>Owns every turn: secrets check, servicing rules, sentiment, escalation, knowledge-agent calls, reply checks, contact capture, call closing and analytics events.</td></tr>
+      <tr><td>Handoff service</td><td>Durable officer follow-ups with reference numbers and contact details; accept and resolve.</td></tr>
+      <tr><td>Rules API</td><td>Service-only next-best actions and outreach previews; never used for credit, pricing or eligibility.</td></tr>
     </tbody>
-  </table>
-  <p>The policy covers 60 call reasons across repayments, documents and certificates, applications in progress, new loans, gold loans, profile changes, credit bureau questions, safety and life events.</p>
+  </table></div>
 </section>
 
-<section id="safety">
-  <h2>Customer protection and grounding</h2>
-  <div class="two-col">
-    <div>
-      <h3>Protection comes first</h3>
-      <table>
-        <thead><tr><th>Situation</th><th>What happens</th></tr></thead>
-        <tbody>
-          <tr><td>Crisis</td><td>Compassionate reply with emergency and mental-health helplines; high-priority follow-up</td></tr>
-          <tr><td>Fraud or scam</td><td>“We never ask for an OTP, PIN or password, or for any fee in advance…”; high priority</td></tr>
-          <tr><td>Bereavement</td><td>“There is nothing you need to do right now.”; high priority</td></tr>
-          <tr><td>Recovery-agent misconduct</td><td>Priority complaint to a senior officer</td></tr>
-          <tr><td>Hardship, auction notice</td><td>Collections officer to discuss options</td></tr>
-          <tr><td>Anger or sustained negativity</td><td>Apology and a follow-up</td></tr>
-        </tbody>
-      </table>
-      <p>After a protection or hardship case the assistant never offers products or pushes payments.</p>
-    </div>
-    <div>
-      <h3>Grounded by design</h3>
-      <ul>
-        <li>The agent searches <strong>one policy document</strong>. Customer records never go into the vector store.</li>
-        <li>A signed-in customer's records come from a function tool. <strong>The applicant ID comes from the server session</strong>, never from the model or the conversation.</li>
-        <li>Figures in a reply must appear in the retrieved policy, the customer's records or the question, or the reply is withheld.</li>
-        <li>Retrieved evidence must come from the configured policy file.</li>
-        <li>Azure content filtering runs on every model call and is recorded on each turn.</li>
-        <li>An automated test fails if the policy, data workbook, agent instructions and code rules disagree.</li>
-      </ul>
-      <p class="stat"><span>98%</span> overall and <span>100%</span> on safety cases in the last groundedness evaluation (43 cases).</p>
-    </div>
-  </div>
+<section id="pipeline">
+  <h2>Conversation pipeline</h2>
+  <p>Text and voice share one pipeline, so both channels give identical answers and produce identical records. Voice Live transcribes and speaks; it never composes an answer. Of the ten steps, only one calls the language model. Everything safety-critical happens before or after it, in code.</p>
+  <ol class="pipeline">
+    <li><strong>Secrets check.</strong> OTPs, PINs, CVVs, passwords and card numbers are masked and the customer is warned never to share them. <span class="tag">Code</span></li>
+    <li><strong>Contact capture.</strong> Phone numbers and email addresses go only to the follow-up store, never to the model or analytics. <span class="tag">Code</span></li>
+    <li><strong>Sentiment.</strong> Azure AI Language scores the turn; language rules add an emotion: confused, frustrated, angry or distressed. <span class="tag">AI Language</span></li>
+    <li><strong>Servicing and escalation rules.</strong> Protection, distress, explicit escalation and negative-sentiment rules apply in a fixed order. <span class="tag">Code</span></li>
+    <li><strong>Courtesy and closing.</strong> Greetings, thanks and goodbyes get fixed replies; closing ends the voice call cleanly. <span class="tag">Code</span></li>
+    <li><strong>Decline guards.</strong> Other-lender, tax, product-choice, credit-score and balance questions are declined before any model call. <span class="tag">Code</span></li>
+    <li class="model"><strong>Knowledge agent.</strong> Policy and record questions go to the Foundry agent, which searches the policy and, for signed-in customers, calls the records tool. <span class="tag">Model</span></li>
+    <li><strong>Reply checks.</strong> Figures not found in the policy, the customer's records or the question are withheld; eligibility claims are replaced. <span class="tag">Code</span></li>
+    <li><strong>Officer offer.</strong> Answers that need a person end with an offer to connect with a loan officer, asked at most once. <span class="tag">Code</span></li>
+    <li><strong>Analytics.</strong> One masked turn event is sent after the reply, so recording never delays the customer. <span class="tag">Code</span></li>
+  </ol>
+
+  <h3>A consistent answer standard</h3>
+  <p>Every answer about something the customer must do or provide takes one of three forms, so the customer always knows where they stand.</p>
+  <div class="table"><table>
+    <thead><tr><th>Form</th><th>When it applies</th><th>How the assistant phrases it</th></tr></thead>
+    <tbody>
+      <tr><td>Mandatory</td><td>The policy allows no alternative</td><td>States the requirement and confirms there is no other option.</td></tr>
+      <tr><td>Mandatory, with alternatives</td><td>The policy lists approved alternatives</td><td>Lists every approved alternative and confirms there are no others.</td></tr>
+      <tr><td>Customer's choice</td><td>Several routes are allowed</td><td>Lists every option and recommends none unless the policy does.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The policy covers 60 call reasons across repayments, documents and certificates, applications in progress, new loans, gold loans, profile changes, credit bureau queries, safety and life events.</p>
+</section>
+
+<section id="responsible-ai">
+  <h2>Responsible AI</h2>
+  <p class="principle">Safety-critical behaviour never depends on a prompt. The model answers policy and record questions; protection, escalation and boundaries are enforced in tested code.</p>
+
+  <h3>Customer protection</h3>
+  <div class="table"><table>
+    <thead><tr><th>Situation</th><th>Response</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr><td>Crisis</td><td>Compassionate reply with emergency and mental-health helplines; officer follow-up</td><td>High</td></tr>
+      <tr><td>Fraud or scam</td><td>Clear statement that the lender never asks for an OTP, PIN, password or advance fee; officer follow-up</td><td>High</td></tr>
+      <tr><td>Bereavement</td><td>Reassurance that nothing needs to be done now; officer follow-up</td><td>High</td></tr>
+      <tr><td>Recovery-agent misconduct</td><td>Priority complaint to a senior officer</td><td>High</td></tr>
+      <tr><td>Hardship, auction notice</td><td>Collections officer to discuss options</td><td>Standard</td></tr>
+      <tr><td>Anger or sustained negativity</td><td>Apology and officer follow-up</td><td>Standard</td></tr>
+    </tbody>
+  </table></div>
+  <p>After a protection or hardship case the assistant never offers products or prompts for payment.</p>
+
+  <h3>Grounding controls</h3>
+  <ul>
+    <li><strong>Policy document as the source of truth.</strong> The agent searches the versioned policy document. Customer records are never placed in the vector store.</li>
+    <li><strong>Server-side identity.</strong> A signed-in customer's records come through a function tool; the customer identifier is taken from the verified session, never from the model or the conversation.</li>
+    <li><strong>Evidence checks.</strong> Every figure in a reply must appear in the retrieved policy, the customer's records or the question. Retrieved evidence must come from the configured policy file.</li>
+    <li><strong>Content safety.</strong> Azure content filtering runs on every model call and its outcome is recorded on each turn.</li>
+    <li><strong>Consistency testing.</strong> An automated test fails the build if the policy, the rules workbook, the agent instructions and the code rules disagree.</li>
+  </ul>
+
+  <h3>Boundaries</h3>
+  <div class="table"><table>
+    <thead><tr><th>Boundary</th><th>How it is enforced</th></tr></thead>
+    <tbody>
+      <tr><td>No credit decisions</td><td>Eligibility, approval and decline claims are replaced; credit-decision questions route to an officer.</td></tr>
+      <tr><td>No pricing or negotiation</td><td>Rate, fee and competitor requests route to an officer.</td></tr>
+      <tr><td>Sentiment is for service only</td><td>Sentiment and engagement profiles guide routing and contact; they never influence credit, pricing or eligibility.</td></tr>
+      <tr><td>Vulnerable customers reach a person</td><td>Distress, hardship, fraud, bereavement, complaints and misconduct always create a follow-up.</td></tr>
+    </tbody>
+  </table></div>
 </section>
 
 <section id="sentiment">
-  <h2>Sentiment, used for service and never for credit</h2>
-  <p>Each customer turn gets a score from −1 to 1, a label, a confidence and an emotion. The same thresholds drive the app, the KQL functions, the alerts and the report.</p>
-  <table>
-    <thead><tr><th>Signal</th><th>Rule</th><th>Effect</th></tr></thead>
+  <h2>Service intelligence</h2>
+  <p>Each customer turn receives a score from −1 to 1, a label, a confidence and an emotion. The same thresholds drive the application, the KQL functions, the alerts and the report, so a negative turn means the same thing everywhere.</p>
+  <div class="table"><table>
+    <thead><tr><th>Signal</th><th>Rule</th><th>Action</th></tr></thead>
     <tbody>
-      <tr><td>Strongly negative</td><td>Score below −0.6 with confidence ≥ 0.65, or anger</td><td>Immediate officer follow-up</td></tr>
+      <tr><td>Strongly negative</td><td>Score below −0.6 with confidence of at least 0.65, or anger</td><td>Immediate officer follow-up</td></tr>
       <tr><td>Sustained negative</td><td>Two confident negative turns in a row</td><td>Officer follow-up</td></tr>
       <tr><td>Distress</td><td>Hardship or distress language</td><td>High-priority follow-up</td></tr>
-      <tr><td>Confused</td><td>“I don't understand” and similar</td><td>Reported only; no follow-up</td></tr>
+      <tr><td>Confused</td><td>Expressions of not understanding</td><td>Reported as a content-quality signal</td></tr>
     </tbody>
-  </table>
-  <p>When a conversation ends it gets a <strong>journey</strong>: recovered, worsened, stayed negative, improved, declined or stable. A conversation that ends negative with no follow-up counts as <em>unresolved frustration</em>, the main thing managers act on.</p>
-  <p>A <strong>customer engagement profile</strong> suggests how to contact each signed-in customer next: their preferred channel, the hour they're most likely to have a good conversation, and an action such as do not contact, pause automated outreach, human check-in or assistant outreach OK. Consent and do-not-disturb settings always come first.</p>
+  </table></div>
+  <p>When a conversation ends it is classified by <strong>journey</strong>: recovered, improved, stable, declined, worsened or stayed negative. A conversation that ends negative with no follow-up is counted as <strong>unresolved frustration</strong>, the primary measure service leaders act on.</p>
+  <p>A <strong>customer engagement profile</strong> recommends how to contact each signed-in customer next: preferred channel, the hour most likely to produce a good conversation, and an action such as human check-in, pause automated outreach or do not contact. Consent and do-not-disturb preferences always take precedence, and the absence of recorded consent defaults to do not contact.</p>
 </section>
 
-<section id="analytics">
-  <h2>Analytics on Microsoft Fabric</h2>
-  <div class="cards">
-    <div class="card">
-      <h3>Fabric SQL database</h3>
-      <p>The system of record: turns, conversations, follow-ups, emotion groups and engagement profiles. It handles both the live follow-up queue and reporting.</p>
-    </div>
-    <div class="card">
-      <h3>Direct Lake semantic model</h3>
-      <p>27 sentiment measures, such as net sentiment, negative turn rate, recovery rate, unresolved frustration and frustration hotspot score. New rows show up within seconds.</p>
-    </div>
-    <div class="card">
-      <h3>Power BI report</h3>
-      <p>Four pages: <em>how do customers feel?</em>, <em>why, and what should we fix?</em>, <em>do we recover customers?</em> and <em>how should we contact each customer next?</em></p>
-    </div>
-    <div class="card">
-      <h3>Eventhouse and real-time dashboard</h3>
-      <p>Live conversations, rolling sentiment, emotion mix, distress flags, what is upsetting customers and sentiment anomalies.</p>
-    </div>
-    <div class="card">
-      <h3>Activator alerts</h3>
-      <p>Negative sentiment, distress, latency breaches, blocked content, customers left unhappy whom no officer can reach, and hourly sentiment anomalies.</p>
-    </div>
-    <div class="card">
-      <h3>Fabric data agent</h3>
-      <p>Natural-language questions over the model, for example “What was the recovery rate for voice compared with text?”</p>
-    </div>
-  </div>
-  <h3>Privacy in the data</h3>
+<section id="data">
+  <h2>Data platform on Microsoft Fabric</h2>
+  <p>Fabric is the single data layer. One copy of the data in OneLake serves the live follow-up queue, historical reporting, real-time monitoring and alerting, with no pipeline to keep in sync.</p>
+
+  <h3>Why a Fabric SQL database is the hub</h3>
   <ul>
-    <li>Analytics text is masked (phone, email, PAN, Aadhaar, account numbers). Text capture can be turned off entirely.</li>
-    <li>Contact details live only in the operational follow-up table, which is not in the semantic model.</li>
-    <li>The semantic model holds no customer text, names or contact details. Alerts carry no customer text.</li>
-    <li>No audio is recorded.</li>
+    <li><strong>Row-level writes from the application.</strong> The orchestrator and handoff service insert single rows as each turn and follow-up happens, idempotently so retries never duplicate.</li>
+    <li><strong>No refresh to report.</strong> The Direct Lake semantic model reads the database's analytics endpoint, so new conversations appear in Power BI within seconds.</li>
+    <li><strong>Privacy separation in one statement.</strong> Each follow-up is written to an operational table with contact details and an analytics table without them, in the same transaction. Analytics reads only the second.</li>
+    <li><strong>Keyless access.</strong> Services reach the database with managed identities.</li>
   </ul>
-  <p>A reconciliation tool checks that the SQL database, Eventhouse and semantic model agree.</p>
+  <div class="table"><table>
+    <thead><tr><th>Alternative</th><th>Why it was not chosen</th></tr></thead>
+    <tbody>
+      <tr><td>Azure SQL or Cosmos DB, mirrored into Fabric</td><td>Two copies to keep in step and more to build before any reporting.</td></tr>
+      <tr><td>Fabric Lakehouse</td><td>Optimised for batch loads, not single-row inserts and updates from an application.</td></tr>
+      <tr><td>Eventhouse only</td><td>Append-only with a rolling window; right for live views and alerts, not for follow-ups or long-term history. Kept alongside SQL for real time.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>One data set, three audiences</h3>
+  <div class="table"><table>
+    <thead><tr><th>View</th><th>Audience</th><th>Source and purpose</th></tr></thead>
+    <tbody>
+      <tr><td>Officer Desk analytics</td><td>Loan officers</td><td>Fabric SQL, inside the officers' own tool, without requiring a Power BI licence per officer.</td></tr>
+      <tr><td>Power BI report</td><td>Service leaders</td><td>Direct Lake semantic model with 27 measures across four pages: how customers feel, why, whether they are recovered, and how to contact each customer next.</td></tr>
+      <tr><td>Real-time dashboard and Activator</td><td>Supervisors, named recipients</td><td>Eventhouse KQL: live conversations, rolling sentiment, emotion mix and anomaly detection, with alerts for negative sentiment, distress, slow replies, blocked content, unreachable unhappy customers and hourly anomalies.</td></tr>
+    </tbody>
+  </table></div>
+  <p>A Fabric data agent answers natural-language questions over the semantic model, such as <em>“What was the recovery rate for voice compared with text?”</em> A reconciliation tool verifies that the SQL database, the Eventhouse and the semantic model agree.</p>
 </section>
 
-<section id="governance">
-  <h2>Governance</h2>
-  <p>A governance framework sets out the controls across policy content, AI behaviour, privacy, security, data and operations, each with an ID, an owner and a status. A Microsoft Purview design covers the Fabric estate: descriptions on every item, glossary terms, sensitivity labels and lineage from the assistant through to the report.</p>
-  <p>Known gaps are recorded openly. For example, name and address masking, retention periods, officer role checks and recorded consent for contact details are still open. So are Purview controls that need tenant-admin access.</p>
-</section>
-
-<section id="status">
-  <h2>Status</h2>
+<section id="security">
+  <h2>Security, privacy and governance</h2>
   <div class="two-col">
     <div>
-      <h3>Phase 1: delivered</h3>
-      <ul class="check">
-        <li>Policy-grounded assistant, by text and English voice</li>
-        <li>Signed-in customer record lookups</li>
-        <li>Customer servicing, protection and escalation rules</li>
-        <li>Sentiment-based officer follow-ups with contact capture</li>
-        <li>Officer Desk behind Entra sign-in</li>
-        <li>Fabric SQL, Direct Lake model, Power BI report, Eventstream, Eventhouse, real-time dashboard and Activator alerts</li>
+      <h3>Security</h3>
+      <ul>
+        <li>No keys or passwords in the applications; every service-to-service call uses a managed identity or Entra ID.</li>
+        <li>Customers and officers sign in with Microsoft Entra ID; the Officer Desk is single-tenant.</li>
+        <li>Only the customer and officer front ends are public; the services are internal.</li>
+        <li>The full Azure estate is defined in Bicep; the Fabric report, dashboard, alerts and data agent deploy from scripts.</li>
       </ul>
     </div>
     <div>
-      <h3>Roadmap</h3>
-      <ul class="cross">
-        <li>Other Indian languages</li>
-        <li>Sentiment-driven recommendation engine</li>
-        <li>WhatsApp and telephony channels</li>
-        <li>Live transfer to an officer</li>
-        <li>Integration with a real core-banking system</li>
+      <h3>Privacy</h3>
+      <ul>
+        <li>Analytics text is masked for phone, email, PAN, Aadhaar and account numbers; text capture can be switched off entirely.</li>
+        <li>Contact details live only in the operational follow-up table, outside the semantic model.</li>
+        <li>The semantic model and alerts carry no customer text, names or contact details.</li>
+        <li>No audio is recorded.</li>
       </ul>
     </div>
   </div>
+  <h3>Governance</h3>
+  <p>A governance framework defines controls across policy content, AI behaviour, privacy, security, data and operations, each with an identifier, an owner and a status. A Microsoft Purview design covers the Fabric estate: descriptions on every item, a business glossary, sensitivity labelling and lineage from the assistant through to the report. Policy changes follow a versioned release: each policy version produces a new agent version, and the application stays pinned to a known version until it is deliberately moved, which makes rollback immediate.</p>
 </section>
 
 <section id="decisions">
-  <h2>Key design decisions</h2>
-  <dl class="decisions">
-    <dt>Rules in code, answers from the agent</dt>
-    <dd>Protection, escalation and the officer offer are deterministic and tested. The model only answers policy and record questions, so safety-critical behaviour never depends on a prompt.</dd>
-    <dt>One policy document as the single source</dt>
-    <dd>The agent searches one versioned policy. Publishing a new version creates a new agent version, and the app stays pinned to its version until it's changed on purpose, which makes rollback simple.</dd>
-    <dt>The voice speaks the exact reply</dt>
-    <dd>Voice Live handles speech only, so voice and text answers are identical and both pass the same guards.</dd>
-    <dt>A Fabric SQL database as the hub</dt>
-    <dd>One transactional store serves the live follow-up queue and Direct Lake reporting, with no copy pipeline in between. Eventhouse adds real-time views and alerts.</dd>
-    <dt>Recording never blocks a reply</dt>
-    <dd>Events are sent after the reply and retried. Analytics problems can lose data but never slow down a customer.</dd>
-    <dt>Sentiment for service only</dt>
-    <dd>Sentiment and engagement profiles guide routing and contact choices. They are never used for credit, pricing or eligibility.</dd>
-  </dl>
+  <h2>Key architecture decisions</h2>
+
+  <div class="decision">
+    <h3>Rules in code, answers from the agent</h3>
+    <dl>
+      <dt>Decision</dt><dd>Protection, escalation, guards and the officer offer are deterministic code; the model answers only policy and record questions.</dd>
+      <dt>Rationale</dt><dd>Protection must not depend on a model following its instructions, and deterministic rules can be tested exhaustively.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Policy document as the knowledge source</h3>
+    <dl>
+      <dt>Decision</dt><dd>The versioned policy document is the only source for policy answers; business owners edit it in Word and it is published as a new agent version.</dd>
+      <dt>Rationale</dt><dd>Every answer is traceable to the approved policy document, and rollback is a version change.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Voice speaks the exact reply</h3>
+    <dl>
+      <dt>Decision</dt><dd>Voice Live handles speech only; the orchestrator's reply is synthesised verbatim.</dd>
+      <dt>Rationale</dt><dd>Voice and text answers are identical and pass the same guards.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Fabric SQL database as the hub</h3>
+    <dl>
+      <dt>Decision</dt><dd>One transactional store in Fabric serves the follow-up queue and Direct Lake reporting; Eventhouse adds real-time views and alerts.</dd>
+      <dt>Rationale</dt><dd>No copy pipeline, seconds from conversation to report, and one copy of the data in OneLake.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Recording never blocks a reply</h3>
+    <dl>
+      <dt>Decision</dt><dd>Analytics events are sent after the reply, retried, then dropped and counted.</dd>
+      <dt>Rationale</dt><dd>The customer's experience and any escalation never wait on analytics.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Honest sentiment</h3>
+    <dl>
+      <dt>Decision</dt><dd>If sentiment cannot be scored it is recorded as unavailable, not neutral; confusion is a content-quality signal that never triggers a follow-up.</dd>
+      <dt>Rationale</dt><dd>Reports reflect what was actually measured.</dd>
+    </dl>
+  </div>
+</section>
+
+<section id="roadmap">
+  <h2>Delivery and roadmap</h2>
+  <div class="two-col">
+    <div>
+      <h3>Phase 1: delivered</h3>
+      <ul>
+        <li>Policy-grounded assistant by text and voice</li>
+        <li>Signed-in customer record lookups</li>
+        <li>Servicing, protection and escalation rules</li>
+        <li>Sentiment-driven officer follow-ups with contact capture</li>
+        <li>Officer Desk behind Entra sign-in</li>
+        <li>Fabric SQL database, Direct Lake model, Power BI report, Eventstream, Eventhouse, real-time dashboard, Activator alerts and data agent</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Next phases</h3>
+      <ul>
+        <li>Additional Indian languages</li>
+        <li>WhatsApp and telephony channels</li>
+        <li>Live transfer to a loan officer</li>
+        <li>Core-banking and loan-origination integration</li>
+        <li>Sentiment-aware recommendation engine</li>
+      </ul>
+    </div>
+  </div>
 </section>
 
 </main>
+</div>
+</div>
 
 <footer>
   <div class="wrap">
-    <p><strong>Prachi Trivedi</strong>, Solution Architect · <a href="../">All solutions</a> · <a href="https://github.com/PrachiTrivedi18">GitHub</a></p>
-    <p class="small">Source code is private.</p>
+    <span>© 2026 Prachi Trivedi · Solution Architect</span>
+    <span><a href="../">All solutions</a> · <a href="https://github.com/PrachiTrivedi18">GitHub</a></span>
   </div>
 </footer>
 
