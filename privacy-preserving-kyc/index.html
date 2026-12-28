@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy-Preserving KYC with PII Redaction: Solution Architecture | Prachi Trivedi</title>
+<meta name="description" content="Solution architecture for AI-assisted savings-account KYC review that keeps raw PAN and Aadhaar numbers out of the LLM: Document Intelligence extraction, rule-based checks, Azure AI Language PII redaction and officer decisions on Azure.">
+<link rel="stylesheet" href="../style.css?v=4">
+<style>
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 24px 0 28px; }
+  .shots figure { margin: 0; }
+  .shots img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
+  .shots a { display: block; }
+  pre { background: var(--soft); border: 1px solid var(--rule); padding: 16px 20px; overflow-x: auto; font-size: 14px; line-height: 1.5; margin: 16px 0 8px; }
+  .callout { background: var(--accent-soft); border-left: 3px solid var(--accent); padding: 14px 20px; margin: 24px 0; font-size: 15px; }
+  .callout p:last-child { margin-bottom: 0; }
+  @media (max-width: 600px) { .shots { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="name" href="../">Prachi Trivedi <span>· Solution Architect</span></a>
+    <nav><a href="../#solutions">Solutions</a><a href="https://github.com/PrachiTrivedi18">GitHub</a></nav>
+  </div>
+</header>
+
+<div class="wrap">
+
+<header class="title-block">
+  <p class="kicker">Solution architecture · Financial services</p>
+  <h1>Privacy-Preserving KYC with PII Redaction</h1>
+  <p class="subtitle">AI-assisted savings-account review that keeps raw identity numbers out of the language model. Documents are read and cross-checked by the application, PAN and Aadhaar numbers are masked on every retained copy, the LLM sees only check results, and a bank officer makes the final decision.</p>
+  <dl class="facts">
+    <div><dt>Users</dt><dd>Applicants and bank back-office officers</dd></div>
+    <div><dt>AI platform</dt><dd>Document Intelligence, AI Language PII detection, Azure OpenAI</dd></div>
+    <div><dt>Hosting</dt><dd>Container Apps, Cosmos DB, Blob Storage, Key Vault, private endpoints</dd></div>
+    <div><dt>Status</dt><dd>Working demo on synthetic data</dd></div>
+  </dl>
+</header>
+
+<div class="doc">
+
+<nav class="contents" aria-label="Contents">
+  <p>Contents</p>
+  <ol>
+    <li><a href="#context">Business problem</a></li>
+    <li><a href="#boundary">Privacy boundary</a></li>
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#workflow">Workflow</a></li>
+    <li><a href="#checks">Consistency checks</a></li>
+    <li><a href="#redaction">Redaction</a></li>
+    <li><a href="#data">Data lifecycle</a></li>
+    <li><a href="#demo">Demo</a></li>
+    <li><a href="#decisions">Decisions</a></li>
+    <li><a href="#next">Limits and next steps</a></li>
+  </ol>
+</nav>
+
+<main class="body">
+
+<section id="context">
+  <h2>The business problem</h2>
+  <p class="lead">A retail bank receives online savings-account applications with an application form, a PAN document, an Aadhaar-style identity card and a utility bill. Back-office staff check by hand that the documents agree, which is slow, and every check exposes full PAN and Aadhaar numbers to people and, increasingly, to AI tools.</p>
+  <p>The bank wanted faster AI-assisted KYC review without widening that exposure: mask Aadhaar numbers on retained copies, keep raw identifiers away from the LLM, and record the reason behind every decision.</p>
+  <h3>The brief</h3>
+  <ul>
+    <li>Extract identity and address details from four document types.</li>
+    <li>Check the documents for consistency and flag exceptions with clear reasons.</li>
+    <li>Use generative AI for the recommendation without sending it identity numbers, names or document text.</li>
+    <li>Store masked copies, and limit how long the originals and raw extractions live.</li>
+    <li>Keep a named officer as the decision maker, with an audit trail.</li>
+  </ul>
+  <div class="figures">
+    <div><b>4</b><span>documents per application</span></div>
+    <div><b>6</b><span>cross-document consistency checks</span></div>
+    <div><b>0</b><span>raw identifiers in the LLM's input</span></div>
+    <div><b>10</b><span>synthetic applicant sets for testing</span></div>
+  </div>
+  <div class="callout"><p><strong>Synthetic data only.</strong> The demo is built for the fictional Woodgrove Bank on a synthetic Contoso dataset. It is not a production KYC system, its redaction is illustrative and can miss information, and no legal or regulatory compliance is claimed.</p></div>
+</section>
+
+<section id="boundary">
+  <h2>The privacy boundary</h2>
+  <p class="principle">Each service sees only what it needs. The LLM needs to know whether the checks passed, not whose documents they were.</p>
+  <div class="table"><table>
+    <thead><tr><th>Component</th><th>What it receives</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Document Intelligence</td><td>Original document images</td><td>OCR needs the unredacted page to extract fields.</td></tr>
+      <tr><td>Application rules</td><td>Extracted field values</td><td>Raw values are compared before anything is masked.</td></tr>
+      <tr><td>AI Language</td><td>Extracted text</td><td>Detects PII so text and images can be masked.</td></tr>
+      <tr><td>Azure OpenAI</td><td>Check statuses only</td><td>Produces a recommendation and reason codes without any personal data.</td></tr>
+      <tr><td>Bank officer</td><td>Masked documents, checks and recommendation</td><td>Makes the final, accountable decision.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The model's entire user message looks like this:</p>
+<pre>{
+  "checks": {
+    "address_match": "pass",
+    "bill_recency": "pass",
+    "dob_match": "pass",
+    "name_match": "pass",
+    "pan_match": "pass",
+    "resident_id_match": "pass"
+  }
+}</pre>
+  <p>The application then validates the model's reply against its own rules. If the recommendation or reason codes disagree with the checks, the case goes to manual review instead.</p>
+</section>
+
+<section id="architecture">
+  <h2>Architecture</h2>
+  <p>A Python web application runs on Azure Container Apps and calls the Azure AI services with its managed identity. Storage, Cosmos DB and Key Vault are reached over private endpoints inside a virtual network. Everything is provisioned with Terraform.</p>
+
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 1000 560" role="img" aria-labelledby="kyc-title kyc-desc">
+        <title id="kyc-title">Solution architecture</title>
+        <desc id="kyc-desc">Applicants and bank officers use a web application on Azure Container Apps. The application sends original images to Document Intelligence, extracted text to AI Language for PII detection, and only check statuses to Azure OpenAI. Originals are kept in a raw zone in Blob Storage and Cosmos DB with short retention; masked copies, applications and the audit log are kept in a masked zone. Key Vault holds secrets. Storage, Cosmos DB and Key Vault are reached over private endpoints.</desc>
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#1d3b5c"/>
+          </marker>
+          <style>
+            .lbl { font-size: 12px; letter-spacing: .1em; fill: #646d78; font-weight: 600; }
+            .box { fill: #fff; stroke: #b9c3ce; }
+            .key { fill: #1d3b5c; stroke: #1d3b5c; }
+            .agt { fill: #eef3f8; stroke: #9fb3c8; }
+            .grp { fill: none; stroke: #b9c3ce; stroke-dasharray: 4 4; }
+            .t { font-size: 15px; font-weight: 600; fill: #16191d; }
+            .s { font-size: 12px; fill: #646d78; }
+            .key-t { font-size: 15px; font-weight: 600; fill: #fff; }
+            .key-s { font-size: 12px; fill: #d6e0ec; }
+            .ln { stroke: #1d3b5c; stroke-width: 1.4; fill: none; }
+            .note { font-size: 12px; fill: #1d3b5c; font-style: italic; }
+          </style>
+        </defs>
+
+        <text class="lbl" x="0" y="52">USERS</text>
+        <text class="lbl" x="0" y="160">APPLICATION</text>
+        <text class="s" x="0" y="178">Azure Container Apps</text>
+        <text class="lbl" x="0" y="300">AI SERVICES</text>
+        <text class="lbl" x="0" y="450">DATA</text>
+        <text class="s" x="0" y="468">Private endpoints</text>
+
+        <rect class="box" x="160" y="18" width="410" height="60" rx="4"/>
+        <text class="t" x="174" y="43">Applicant</text><text class="s" x="174" y="63">Form, PAN/KYC card, resident ID, utility bill</text>
+        <rect class="box" x="580" y="18" width="410" height="60" rx="4"/>
+        <text class="t" x="594" y="43">Bank officer</text><text class="s" x="594" y="63">Reviews masked case, approves or rejects with a reason</text>
+
+        <rect class="key" x="160" y="114" width="830" height="82" rx="4"/>
+        <text class="key-t" x="176" y="141">KYC web application</text>
+        <text class="key-s" x="176" y="162">Upload · extraction · consistency rules · text and image redaction · LLM response validation</text>
+        <text class="key-s" x="176" y="180">Officer review · override reasons · simulated account opening · audit events · managed identity</text>
+        <line class="ln" x1="365" y1="78" x2="365" y2="112" marker-end="url(#arr)"/>
+        <line class="ln" x1="785" y1="78" x2="785" y2="112" marker-end="url(#arr)"/>
+
+        <rect class="box" x="160" y="250" width="265" height="90" rx="4"/>
+        <text class="t" x="174" y="275">Document Intelligence</text><text class="s" x="174" y="295">OCR on original images:</text><text class="s" x="174" y="311">names, dates, IDs, address,</text><text class="s" x="174" y="327">bill date, word positions</text>
+        <rect class="box" x="442" y="250" width="265" height="90" rx="4"/>
+        <text class="t" x="456" y="275">AI Language</text><text class="s" x="456" y="295">PII detection on extracted</text><text class="s" x="456" y="311">text, plus identifier patterns</text><text class="s" x="456" y="327">applied by the application</text>
+        <rect class="agt" x="724" y="250" width="266" height="90" rx="4"/>
+        <text class="t" x="738" y="275">Azure OpenAI</text><text class="s" x="738" y="295">Receives check statuses only;</text><text class="s" x="738" y="311">returns recommendation and</text><text class="s" x="738" y="327">reason codes as JSON</text>
+        <line class="ln" x1="292" y1="196" x2="292" y2="248" marker-end="url(#arr)"/>
+        <line class="ln" x1="574" y1="196" x2="574" y2="248" marker-end="url(#arr)"/>
+        <line class="ln" x1="857" y1="196" x2="857" y2="248" marker-end="url(#arr)"/>
+        <text class="note" x="300" y="228">images</text>
+        <text class="note" x="582" y="228">text</text>
+        <text class="note" x="865" y="228">statuses only</text>
+
+        <rect class="grp" x="150" y="380" width="330" height="170" rx="6"/>
+        <text class="lbl" x="164" y="402">RAW PII ZONE</text>
+        <rect class="box" x="160" y="414" width="310" height="58" rx="4"/>
+        <text class="t" x="174" y="437">Blob: raw-docs</text><text class="s" x="174" y="457">Original uploads, lifecycle deletion</text>
+        <rect class="box" x="160" y="482" width="310" height="58" rx="4"/>
+        <text class="t" x="174" y="505">Cosmos DB: raw_extractions</text><text class="s" x="174" y="525">24-hour TTL, deleted after decision</text>
+
+        <rect class="grp" x="492" y="380" width="358" height="170" rx="6"/>
+        <text class="lbl" x="506" y="402">MASKED RECORDS AND AUDIT</text>
+        <rect class="box" x="502" y="414" width="338" height="58" rx="4"/>
+        <text class="t" x="516" y="437">Blob: redacted-docs, kyc-archive</text><text class="s" x="516" y="457">Masked copies and manifest</text>
+        <rect class="box" x="502" y="482" width="338" height="58" rx="4"/>
+        <text class="t" x="516" y="505">Cosmos DB: applications, audit_log</text><text class="s" x="516" y="525">Checks, decisions, reasons; no raw IDs</text>
+
+        <rect class="box" x="862" y="414" width="128" height="126" rx="4"/>
+        <text class="t" x="876" y="437">Key Vault</text><text class="s" x="876" y="457">Secrets and</text><text class="s" x="876" y="473">keys</text>
+        <line class="ln" x1="575" y1="340" x2="575" y2="378" marker-end="url(#arr)"/>
+      </svg>
+    </div>
+    <figcaption>Figure 1. Logical architecture. The application uses a managed identity for Azure services; data stores are reached through private endpoints.</figcaption>
+  </figure>
+</section>
+
+<section id="workflow">
+  <h2>End-to-end workflow</h2>
+  <ol class="pipeline">
+    <li><strong>Apply.</strong> The applicant uploads the account form, PAN/KYC card, Aadhaar-style resident ID and a utility bill into labelled slots, so no document classifier is needed.</li>
+    <li><strong>Extract.</strong> Document Intelligence reads each image. The application captures name, date of birth, PAN, Aadhaar number, address and bill date as structured fields; low-confidence extraction goes to review.</li>
+    <li><strong>Verify.</strong> Application rules compare the raw values across documents and produce a pass, fail or review status for each check.</li>
+    <li><strong>Redact.</strong> AI Language PII detection and identifier patterns mask the extracted text; matching word positions are blacked out on the document images.</li>
+    <li class="model"><strong>Recommend.</strong> Azure OpenAI receives only the check statuses and returns approve or refer with reason codes. <span class="tag">LLM</span></li>
+    <li><strong>Officer review.</strong> The officer sees the masked documents, checks and recommendation. Approving a case with flagged checks requires a recorded override reason.</li>
+    <li><strong>Open and archive.</strong> On approval the demo simulates core-banking account creation, archives the masked copies and writes the outcome to the audit log.</li>
+  </ol>
+</section>
+
+<section id="checks">
+  <h2>Consistency checks</h2>
+  <p>Text is normalised for case and punctuation, and missing values are reported separately from mismatches.</p>
+  <div class="table"><table>
+    <thead><tr><th>Check</th><th>Documents compared</th><th>Rule</th></tr></thead>
+    <tbody>
+      <tr><td>Name</td><td>Form, KYC card, resident ID, bill</td><td>Normalised names match exactly.</td></tr>
+      <tr><td>Date of birth</td><td>Form, KYC card, resident ID</td><td>Dates match exactly.</td></tr>
+      <tr><td>PAN</td><td>Form, KYC card</td><td>Values match and the format is valid.</td></tr>
+      <tr><td>Resident ID</td><td>Form, resident ID</td><td>The 12-digit numbers match.</td></tr>
+      <tr><td>Address</td><td>Form against resident ID or bill</td><td>The form address matches either proof of address.</td></tr>
+      <tr><td>Bill recency</td><td>Utility bill, form</td><td>Bill is no more than two calendar months old and not future-dated.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Matching documents show consistency, not authenticity. The checks do not independently verify an identity.</p>
+</section>
+
+<section id="redaction">
+  <h2>Redaction</h2>
+  <p>Masking happens twice: in the extracted text and in the document image. Azure AI Language finds PII entities in the OCR text, and the application adds patterns for PAN and Aadhaar-style numbers. The OCR word positions for each detected value are then burned into the image as black pixels, so the masked copy carries no removable overlay.</p>
+  <div class="shots">
+    <figure>
+      <a href="img/masked-kyc.jpeg"><img src="img/masked-kyc.jpeg" alt="Masked synthetic KYC card in the officer review, with identity numbers blacked out" loading="lazy"></a>
+      <figcaption>Masked synthetic KYC card in the officer review.</figcaption>
+    </figure>
+    <figure>
+      <a href="img/masked-ocr.png"><img src="img/masked-ocr.png" alt="Masked resident ID image shown beside its masked extracted text" loading="lazy"></a>
+      <figcaption>Masked image and extracted text together; the resident ID keeps its last four digits.</figcaption>
+    </figure>
+  </div>
+  <p>Detection is illustrative and can miss values. Tests on the synthetic fixtures cannot prove that every identifier is masked.</p>
+</section>
+
+<section id="data">
+  <h2>Data lifecycle</h2>
+  <p>Data is split into a raw PII zone with short, automatic retention and a masked zone for records the bank keeps.</p>
+  <div class="table"><table>
+    <thead><tr><th>Store</th><th>Contents</th><th>Retention in the demo</th></tr></thead>
+    <tbody>
+      <tr><td>Blob raw-docs</td><td>Original uploads</td><td>30 days, then deleted by a lifecycle rule</td></tr>
+      <tr><td>Cosmos raw_extractions</td><td>Extracted field values</td><td>24-hour TTL and deleted after the decision</td></tr>
+      <tr><td>Blob redacted-docs</td><td>Masked copies awaiting a decision</td><td>Moved to the archive on approval; 30 days after rejection</td></tr>
+      <tr><td>Cosmos applications, audit_log</td><td>Checks, recommendation, decision and reasons</td><td>Kept; no raw identifiers</td></tr>
+      <tr><td>Blob kyc-archive</td><td>Masked copies and manifest</td><td>30 days</td></tr>
+      <tr><td>Cosmos customer_profiles</td><td>Simulated core-banking profile</td><td>Contains a test PAN and needs access controls</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="demo">
+  <h2>Demo walkthrough</h2>
+  <ol>
+    <li>Submit a consistent application (set DEMO-001) and show every check passing.</li>
+    <li>Open the masked documents and extracted text.</li>
+    <li>Explain that the LLM receives check statuses, not text or images.</li>
+    <li>Submit DEMO-001 with the DEMO-002 utility bill and show the name mismatch and referral.</li>
+    <li>Record the officer's decision and show the simulated account, audit trail and archived masked copies.</li>
+  </ol>
+  <div class="shots">
+    <figure>
+      <a href="img/submission.png"><img src="img/submission.png" alt="Submission screen with four document upload slots" loading="lazy"></a>
+      <figcaption>Submission screen for the four synthetic documents.</figcaption>
+    </figure>
+    <figure>
+      <a href="img/review-checks.png"><img src="img/review-checks.png" alt="Review outcome with individual consistency check results" loading="lazy"></a>
+      <figcaption>Review outcome and individual consistency checks.</figcaption>
+    </figure>
+    <figure>
+      <a href="img/officer-review.jpeg"><img src="img/officer-review.jpeg" alt="Officer review after approval showing the simulated account and retention summary" loading="lazy"></a>
+      <figcaption>Officer review after approval, with the simulated account and retention summary.</figcaption>
+    </figure>
+    <figure>
+      <a href="img/audit-trail.png"><img src="img/audit-trail.png" alt="Audit trail of application events and the account-opening decision" loading="lazy"></a>
+      <figcaption>Audit trail of preparation and the account-opening decision.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="decisions">
+  <h2>Key architecture decisions</h2>
+
+  <div class="decision">
+    <h3>Rules decide, the LLM summarises</h3>
+    <dl>
+      <dt>Decision</dt><dd>Deterministic rules compare the documents; the LLM only turns statuses into a recommendation.</dd>
+      <dt>Rationale</dt><dd>Identity checks need to be repeatable and explainable, and the model never needs personal data to do its part.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Validate every model response</h3>
+    <dl>
+      <dt>Decision</dt><dd>The application recomputes the expected recommendation and rejects any reply that disagrees.</dd>
+      <dt>Rationale</dt><dd>A model error becomes a manual review, never a wrong approval.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Compare first, then redact</h3>
+    <dl>
+      <dt>Decision</dt><dd>Raw values are compared once, in the application, before any masking or storage of copies.</dd>
+      <dt>Rationale</dt><dd>Checks stay accurate while retained records and downstream services only see masked data.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Burn redaction into the image</h3>
+    <dl>
+      <dt>Decision</dt><dd>Detected values are replaced with black pixels at their OCR positions.</dd>
+      <dt>Rationale</dt><dd>An overlay can be removed; burned-in masking cannot.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Separate raw and masked zones</h3>
+    <dl>
+      <dt>Decision</dt><dd>Originals and raw extractions live in their own containers with lifecycle deletion and TTL.</dd>
+      <dt>Rationale</dt><dd>Raw PII has a short, enforced lifetime and a narrow access path.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>A person makes the decision</h3>
+    <dl>
+      <dt>Decision</dt><dd>An officer approves or rejects; overriding a flagged check needs a written reason.</dd>
+      <dt>Rationale</dt><dd>Accountability stays with the bank, and every exception is explained in the audit log.</dd>
+    </dl>
+  </div>
+</section>
+
+<section id="next">
+  <h2>Limits and next steps</h2>
+  <div class="two-col">
+    <div>
+      <h3>Known limits</h3>
+      <ul>
+        <li>Redaction is illustrative and can miss identifiers.</li>
+        <li>Name matching is exact; fuzzy matching is not implemented.</li>
+        <li>The audit log does not yet record the officer's identity, and is not immutable storage.</li>
+        <li>The complete authenticated browser workflow on Azure still needs end-to-end validation.</li>
+        <li>No legal, RBI or data-residency compliance is claimed.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Next steps</h3>
+      <ul>
+        <li>Give the LLM a more useful role, such as plain-language case summaries from masked data.</li>
+        <li>Measure extraction accuracy and masking recall against the ground-truth dataset.</li>
+        <li>Evaluate custom Document Intelligence models for the document layouts.</li>
+        <li>Record officer identity and move the audit log to immutable storage.</li>
+        <li>Add fuzzy name matching with officer-visible scores.</li>
+      </ul>
+    </div>
+  </div>
+  <p><a href="https://github.com/PrachiTrivedi18/PIIRedaction_FinTech">View the source on GitHub →</a></p>
+</section>
+
+</main>
+</div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Prachi Trivedi · Solution Architect</span>
+    <span><a href="../">All solutions</a> · <a href="https://github.com/PrachiTrivedi18">GitHub</a></span>
+  </div>
+</footer>
+
+</body>
+</html>
