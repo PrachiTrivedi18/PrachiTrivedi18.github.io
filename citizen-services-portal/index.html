@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>National Government Agentic Service Portal: Solution Architecture | Prachi Trivedi</title>
+<meta name="description" content="Solution architecture for a multi-agent, voice-first, multilingual citizen services portal on Azure AI Foundry: life-event discovery, AI-driven form completion from speech, website translation and document validation.">
+<link rel="stylesheet" href="../style.css?v=4">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="name" href="../">Prachi Trivedi <span>· Solution Architect</span></a>
+    <nav><a href="../#solutions">Solutions</a><a href="https://github.com/PrachiTrivedi18">GitHub</a></nav>
+  </div>
+</header>
+
+<div class="wrap">
+
+<header class="title-block">
+  <p class="kicker">Solution architecture · Public sector</p>
+  <h1>National Government Agentic Service Portal</h1>
+  <p class="subtitle">One conversational front door to government services. Citizens describe a life event in their own words and language, by voice or text, and AI agents guide them through every service that follows: completing the forms, checking the documents and coordinating across departments.</p>
+  <dl class="facts">
+    <div><dt>Channels</dt><dd>Web chat, voice and voice kiosk</dd></div>
+    <div><dt>AI platform</dt><dd>Azure AI Foundry agents, GPT-4o Realtime, AI Speech, Translator, Document Intelligence, AI Search</dd></div>
+    <div><dt>Languages</dt><dd>22 on the website; Hindi, English and Hinglish in conversation</dd></div>
+    <div><dt>Status</dt><dd>Phase 1 delivered</dd></div>
+  </dl>
+</header>
+
+<div class="doc">
+
+<nav class="contents" aria-label="Contents">
+  <p>Contents</p>
+  <ol>
+    <li><a href="#context">Business problem</a></li>
+    <li><a href="#capabilities">AI capabilities</a></li>
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#agents">Multi-agent orchestration</a></li>
+    <li><a href="#speech-forms">Forms from speech</a></li>
+    <li><a href="#language">Language</a></li>
+    <li><a href="#documents">Documents and welfare</a></li>
+    <li><a href="#regional">Regional design</a></li>
+    <li><a href="#security">Security</a></li>
+    <li><a href="#decisions">Decisions</a></li>
+    <li><a href="#roadmap">Roadmap</a></li>
+  </ol>
+</nav>
+
+<main class="body">
+
+<section id="context">
+  <h2>The business problem</h2>
+  <p class="lead">A single life event can send a citizen to several government offices. A newborn needs a birth certificate, then an update to the family ration card, then an immunization card, then the welfare schemes the family is now entitled to. Each comes from a different department, uses a different form and asks for the same details again.</p>
+  <p>Most portals are English-first and assume the citizen can read long forms, type accurately and already knows which service to apply for. Documents are checked by hand over days. The people who most need these services, such as rural, elderly, low-literacy and migrant citizens, are the ones the current model serves least well.</p>
+  <h3>The brief</h3>
+  <p>Build a multi-agent system that delivers personalised government services across languages and departments, with five agentic capabilities: a language agent network with cultural context, a service discovery agent, a form completion agent, a document generation agent and a cross-department agent. It also had to answer a regional question: how a national portal adapts to Asia's diverse languages, fragmented ministry systems and strict data localisation rules, while staying culturally sensitive, inclusive of low-literacy users and secure when data is shared between departments.</p>
+  <h3>Measures of success</h3>
+  <div class="table"><table>
+    <thead><tr><th>Measure</th><th>Target</th><th>How the architecture supports it</th></tr></thead>
+    <tbody>
+      <tr><td>Access in the citizen's own language</td><td>100% of citizens</td><td>Every page translated at runtime; agents reply in the citizen's language; voice for those who cannot read.</td></tr>
+      <tr><td>In-person office visits</td><td>Down 70%</td><td>A whole life event completed in one session, with certificates generated digitally.</td></tr>
+      <tr><td>Citizen satisfaction</td><td>85%</td><td>Guided conversation, live form feedback, transparent status and proactive benefits.</td></tr>
+      <tr><td>Processing speed</td><td>10 times faster</td><td>Instant document validation; only conflicting evidence waits for a person.</td></tr>
+      <tr><td>Self-service rate</td><td>80%</td><td>Discovery, form completion and validation handled by agents end to end.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="figures">
+    <div><b>7</b><span>AI agents: one router and six specialists</span></div>
+    <div><b>22</b><span>website languages, including right-to-left</span></div>
+    <div><b>29</b><span>welfare schemes matched by retrieval</span></div>
+    <div><b>7</b><span>life events mapped to service bundles</span></div>
+  </div>
+</section>
+
+<section id="capabilities">
+  <h2>Key AI capabilities</h2>
+  <div class="table"><table>
+    <thead><tr><th>Capability</th><th>What the citizen experiences</th></tr></thead>
+    <tbody>
+      <tr><td>Voice-first service discovery</td><td>Says <em>“I just had a baby”</em> or <em>“mujhe property tax bharna hai”</em> and is shown the ordered set of services for that life event, with time, fee and documents for each.</td></tr>
+      <tr><td>AI-driven form submission from speech</td><td>Answers one question at a time by voice or text. Each validated answer fills the official form on screen and turns green. No reading or typing is required.</td></tr>
+      <tr><td>Voice kiosk</td><td>Speaks a name or property ID and hears the tax, rebates and amount payable read back in Hinglish, addressed respectfully.</td></tr>
+      <tr><td>Website translation</td><td>Chooses a language once; every label, button and hint across the portal switches to it, in its native script.</td></tr>
+      <tr><td>Instant document validation</td><td>Uploads the hospital report, ID and address proof and gets a field-by-field check against the form in seconds, not days.</td></tr>
+      <tr><td>Cross-department journeys</td><td>After the birth certificate, continues straight to the ration card and immunization card with the child's details carried over.</td></tr>
+      <tr><td>Proactive welfare matching</td><td>Sees the schemes they are eligible for, likely eligible for, or need to answer one question about, without searching.</td></tr>
+      <tr><td>Human in the loop</td><td>Cases where the evidence conflicts go to a named department reviewer with the AI's assessment; the AI never rejects on its own.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="architecture">
+  <h2>Architecture</h2>
+  <p>A modular Flask application and a separate agent worker run on Azure Container Apps from one image and share a Redis state store. Azure AI Foundry hosts the agents. Each specialist owns one department's service and calls tools for every fact and every write.</p>
+
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 1000 640" role="img" aria-labelledby="ng-title ng-desc">
+        <title id="ng-title">Solution architecture</title>
+        <desc id="ng-desc">Citizen web, voice kiosk, voice discovery and reviewer portal call a web application on Azure Container Apps, which queues agent work for a worker. A router agent on Azure AI Foundry hands each request to a specialist agent for birth certificates, ration cards, immunization, property tax, welfare schemes or escalation. Agents use Azure OpenAI, AI Speech, Translator, Document Intelligence and AI Search. Data is held in Cosmos DB, Blob Storage and Azure Functions tools.</desc>
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#1d3b5c"/>
+          </marker>
+          <style>
+            .lbl { font-size: 12px; letter-spacing: .1em; fill: #646d78; font-weight: 600; }
+            .box { fill: #fff; stroke: #b9c3ce; }
+            .key { fill: #1d3b5c; stroke: #1d3b5c; }
+            .agt { fill: #eef3f8; stroke: #9fb3c8; }
+            .grp { fill: none; stroke: #b9c3ce; stroke-dasharray: 4 4; }
+            .t { font-size: 15px; font-weight: 600; fill: #16191d; }
+            .s { font-size: 12px; fill: #646d78; }
+            .key-t { font-size: 15px; font-weight: 600; fill: #fff; }
+            .key-s { font-size: 12px; fill: #d6e0ec; }
+            .ln { stroke: #1d3b5c; stroke-width: 1.4; fill: none; }
+            .note { font-size: 12px; fill: #1d3b5c; font-style: italic; }
+          </style>
+        </defs>
+
+        <text class="lbl" x="0" y="52">CHANNELS</text>
+        <text class="lbl" x="0" y="160">APPLICATION</text>
+        <text class="s" x="0" y="178">Azure Container Apps</text>
+        <text class="lbl" x="0" y="290">AGENTS</text>
+        <text class="s" x="0" y="308">Azure AI Foundry</text>
+        <text class="lbl" x="0" y="462">AI SERVICES</text>
+        <text class="lbl" x="0" y="582">DATA</text>
+
+        <rect class="box" x="160" y="18" width="196" height="60" rx="4"/>
+        <text class="t" x="174" y="43">Citizen web</text><text class="s" x="174" y="63">Chat · voice · 22 languages</text>
+        <rect class="box" x="370" y="18" width="196" height="60" rx="4"/>
+        <text class="t" x="384" y="43">Voice kiosk</text><text class="s" x="384" y="63">Speech in, speech out</text>
+        <rect class="box" x="580" y="18" width="196" height="60" rx="4"/>
+        <text class="t" x="594" y="43">Voice discovery</text><text class="s" x="594" y="63">Life event from speech</text>
+        <rect class="box" x="790" y="18" width="200" height="60" rx="4"/>
+        <text class="t" x="804" y="43">Reviewer portal</text><text class="s" x="804" y="63">Department officials</text>
+
+        <rect class="grp" x="150" y="100" width="850" height="110" rx="6"/>
+        <rect class="key" x="160" y="114" width="430" height="82" rx="4"/>
+        <text class="key-t" x="176" y="141">Web application</text>
+        <text class="key-s" x="176" y="162">Sign-in · chat API · discovery · kiosk · translation</text>
+        <text class="key-s" x="176" y="180">Records · reviewer · voice proxy · PDF generation</text>
+        <rect class="box" x="604" y="114" width="180" height="82" rx="4"/>
+        <text class="t" x="618" y="141">Redis</text><text class="s" x="618" y="162">Sessions, conversation</text><text class="s" x="618" y="179">state, job queue, cache</text>
+        <rect class="box" x="798" y="114" width="192" height="82" rx="4"/>
+        <text class="t" x="812" y="141">Agent worker</text><text class="s" x="812" y="162">Runs agent turns and</text><text class="s" x="812" y="179">executes tool calls</text>
+
+        <line class="ln" x1="258" y1="78" x2="258" y2="112" marker-end="url(#arr)"/>
+        <line class="ln" x1="468" y1="78" x2="468" y2="112" marker-end="url(#arr)"/>
+        <polyline class="ln" points="678,78 678,92 560,92 560,112" marker-end="url(#arr)"/>
+        <polyline class="ln" points="890,78 890,96 575,96 575,112" marker-end="url(#arr)"/>
+        <line class="ln" x1="590" y1="155" x2="602" y2="155" marker-end="url(#arr)"/>
+        <line class="ln" x1="784" y1="155" x2="796" y2="155" marker-end="url(#arr)"/>
+
+        <rect class="grp" x="150" y="228" width="850" height="178" rx="6"/>
+        <rect class="key" x="160" y="242" width="830" height="48" rx="4"/>
+        <text class="key-t" x="176" y="264">Service discovery agent (router)</text>
+        <text class="key-s" x="176" y="282">Classifies the request and life event; the application runs the chosen specialist on its own thread</text>
+        <rect class="agt" x="160" y="304" width="158" height="90" rx="4"/>
+        <text class="t" x="172" y="327">Birth certificate</text><text class="s" x="172" y="347">Form completion,</text><text class="s" x="172" y="363">submission,</text><text class="s" x="172" y="379">document checks</text>
+        <rect class="agt" x="328" y="304" width="158" height="90" rx="4"/>
+        <text class="t" x="340" y="327">Ration card</text><text class="s" x="340" y="347">Look up family card,</text><text class="s" x="340" y="363">add a member</text>
+        <rect class="agt" x="496" y="304" width="158" height="90" rx="4"/>
+        <text class="t" x="508" y="327">Immunization</text><text class="s" x="508" y="347">Schedule from date</text><text class="s" x="508" y="363">of birth; nearest</text><text class="s" x="508" y="379">hospital search</text>
+        <rect class="agt" x="664" y="304" width="158" height="90" rx="4"/>
+        <text class="t" x="676" y="327">Property tax</text><text class="s" x="676" y="347">Lookup, calculation,</text><text class="s" x="676" y="363">UPI QR, receipt</text>
+        <rect class="agt" x="832" y="304" width="158" height="41" rx="4"/>
+        <text class="t" x="844" y="330">Welfare schemes</text>
+        <rect class="agt" x="832" y="353" width="158" height="41" rx="4"/>
+        <text class="t" x="844" y="379">Escalation</text>
+        <line class="ln" x1="894" y1="196" x2="894" y2="240" marker-end="url(#arr)"/>
+
+        <rect class="box" x="160" y="430" width="158" height="74" rx="4"/>
+        <text class="t" x="172" y="453">Azure OpenAI</text><text class="s" x="172" y="473">GPT-4.1 agents;</text><text class="s" x="172" y="489">GPT-4o Realtime</text>
+        <rect class="box" x="328" y="430" width="158" height="74" rx="4"/>
+        <text class="t" x="340" y="453">AI Speech</text><text class="s" x="340" y="473">Neural voices</text><text class="s" x="340" y="489">for the kiosk</text>
+        <rect class="box" x="496" y="430" width="158" height="74" rx="4"/>
+        <text class="t" x="508" y="453">Translator</text><text class="s" x="508" y="473">Website and message</text><text class="s" x="508" y="489">translation</text>
+        <rect class="box" x="664" y="430" width="158" height="74" rx="4"/>
+        <text class="t" x="676" y="453">Document</text><text class="t" x="676" y="471">Intelligence</text><text class="s" x="676" y="491">OCR and layout</text>
+        <rect class="box" x="832" y="430" width="158" height="74" rx="4"/>
+        <text class="t" x="844" y="453">AI Search</text><text class="s" x="844" y="473">Vector and semantic</text><text class="s" x="844" y="489">welfare index</text>
+        <line class="ln" x1="575" y1="406" x2="575" y2="428" marker-end="url(#arr)"/>
+
+        <rect class="grp" x="150" y="530" width="850" height="100" rx="6"/>
+        <rect class="box" x="160" y="544" width="270" height="74" rx="4"/>
+        <text class="t" x="174" y="568">Cosmos DB</text><text class="s" x="174" y="588">Citizens, applications, journeys,</text><text class="s" x="174" y="604">escalations, department records</text>
+        <rect class="box" x="445" y="544" width="260" height="74" rx="4"/>
+        <text class="t" x="459" y="568">Blob Storage</text><text class="s" x="459" y="588">Uploaded proofs and generated</text><text class="s" x="459" y="604">certificates</text>
+        <rect class="box" x="720" y="544" width="270" height="74" rx="4"/>
+        <text class="t" x="734" y="568">Azure Functions</text><text class="s" x="734" y="588">OpenAPI tools and life-event</text><text class="s" x="734" y="604">processing</text>
+        <line class="ln" x1="575" y1="504" x2="575" y2="542" marker-end="url(#arr)"/>
+        <text class="note" x="588" y="527">tools read and write records</text>
+      </svg>
+    </div>
+    <figcaption>Figure 1. Logical architecture. Every service-to-service call uses Microsoft Entra ID; the application holds no API keys.</figcaption>
+  </figure>
+
+  <div class="table"><table>
+    <thead><tr><th>Component</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td>Web application</td><td>Modular Flask blueprints for sign-in, chat, discovery, kiosk, translation, citizen records, reviewers and welfare; a server-side proxy for realtime voice; PDF generation.</td></tr>
+      <tr><td>Agent worker</td><td>Takes queued chat turns, runs the agent, executes its tool calls and stores the result. Long agent runs never block the web tier.</td></tr>
+      <tr><td>Redis</td><td>Shared sessions, conversation state, job queue and translation cache, so any replica can serve any request.</td></tr>
+      <tr><td>Agents</td><td>A router and six specialists, each with versioned instructions, a strict topic boundary and its own tools.</td></tr>
+      <tr><td>Reviewer portal</td><td>Department officials see escalated cases with the AI's assessment and evidence, and record decisions.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="agents">
+  <h2>Multi-agent orchestration</h2>
+  <p>The portal uses the <strong>router pattern</strong>. A lightweight discovery agent classifies the request and emits a routing signal. The application then runs the chosen specialist directly on its own conversation thread and keeps it active until the service is complete.</p>
+  <ol class="pipeline">
+    <li><strong>Queue.</strong> The citizen's message, typed or transcribed from speech, is queued; the browser polls for the reply. <span class="tag">Code</span></li>
+    <li class="model"><strong>Route.</strong> With no active service, the discovery agent identifies the life event and the service to start. <span class="tag">Model</span></li>
+    <li class="model"><strong>Converse.</strong> The specialist agent asks for the next item, validates the answer and decides which tool to call. <span class="tag">Model</span></li>
+    <li><strong>Execute tools.</strong> The application runs every tool call: fill a form field, save an application, look up a record, calculate tax, validate documents. <span class="tag">Code</span></li>
+    <li><strong>Escalate.</strong> Conflicting evidence starts the escalation agent on a separate thread, which raises a reviewer case. <span class="tag">Code</span></li>
+    <li><strong>Reply.</strong> The reply, any updated form fields and the active service return to the browser, as text and, in voice mode, as speech. <span class="tag">Code</span></li>
+  </ol>
+  <p>The router pattern was chosen over native connected agents because function-tool calls made by a connected child agent do not reach the application. Form capture, database writes and document validation all depend on them. OpenAPI tools, which the platform runs itself, are still used for the ration card and immunization services.</p>
+</section>
+
+<section id="speech-forms">
+  <h2>AI-driven form submission from speech</h2>
+  <p class="principle">A citizen can complete an official application without reading or typing a single field.</p>
+  <ul>
+    <li><strong>Split screen.</strong> The conversation is on the left and the official form on the right, so the citizen sees each answer land in the correct field.</li>
+    <li><strong>One question at a time.</strong> Simple language suited to low-literacy and elderly citizens; spoken answers are transcribed by GPT-4o Realtime, including Hindi and Hinglish.</li>
+    <li><strong>Validation at capture.</strong> Names, permitted values, real past dates, PIN codes and mobile numbers are checked as they are given; invalid answers are explained and asked again.</li>
+    <li><strong>Tool-driven form fill.</strong> After accepting an answer the agent calls a <em>confirm field</em> tool; the application fills that field on screen and keeps the form state.</li>
+    <li><strong>Confirm before submit.</strong> The agent reads back a summary, asks for confirmation, then asks for the required documents before saving.</li>
+    <li><strong>Voice speaks the exact reply.</strong> The realtime voice model only speaks the agent's reply. It never composes an answer of its own, so voice and text are always identical.</li>
+  </ul>
+  <h3>Voice kiosk</h3>
+  <p>A full-screen kiosk serves assisted counters and citizens who prefer to speak. The property tax agent returns structured responses (stage, spoken text, property, tax breakdown, payment QR) that drive the kiosk screens and are read aloud with Azure AI Speech neural voices. Base tax, zone surcharges and rebates for senior citizens and early payment come from tools, never from the model.</p>
+</section>
+
+<section id="language">
+  <h2>Language as a personal experience</h2>
+  <ul>
+    <li><strong>22 website languages.</strong> English, 12 Indian languages and 9 Asian and Middle-Eastern languages for migrant communities, each shown in its own script; right-to-left scripts switch the page direction.</li>
+    <li><strong>One source of text.</strong> English in the page templates is translated at runtime by Azure Translator, so every new page is multilingual with no translation files to maintain.</li>
+    <li><strong>Chosen once.</strong> The language preference follows the citizen across every page of the portal.</li>
+    <li><strong>Cached and fail-safe.</strong> Translations are cached across replicas; a failed batch shows a warning and is never stored as English.</li>
+    <li><strong>Conversation in kind.</strong> Agents answer in the language of the message, and the kiosk speaks Hinglish with respectful forms of address.</li>
+  </ul>
+</section>
+
+<section id="documents">
+  <h2>Documents, journeys and welfare</h2>
+  <h3>Document validation</h3>
+  <p>Uploaded proofs are read by Azure Document Intelligence, and GPT-4.1 compares the extracted values with the application, field by field, allowing for abbreviations and word order. When all identity fields match, verification is approved and the certificate is generated. When the evidence conflicts, for example an address that differs from the proof, the escalation agent raises a case with a <em>needs review</em> recommendation. The reviewer sees the documents, the match scores and the AI's reasoning.</p>
+  <h3>Cross-department journeys</h3>
+  <p>Each life event is tracked as a bundle of ordered services. When one completes, the portal offers the next, and details such as the child's name and date of birth carry forward so nothing is entered twice. Certificates, immunization cards, vaccination schedules and ration card receipts are generated from verified records. A <strong>stakeholder pattern</strong> lets one record serve a whole family: each member is linked to the same document, and new services only declare who their stakeholders are.</p>
+  <h3>Proactive welfare matching</h3>
+  <p>A completed life event triggers the welfare agent. It retrieves from 29 central government schemes in Azure AI Search, using vector and semantic ranking, and reasons over the citizen's profile and ration card category. Each scheme is marked <em>eligible</em>, <em>likely eligible</em> or <em>need info</em>, and a missing fact becomes a single question to the citizen instead of an exclusion.</p>
+</section>
+
+<section id="regional">
+  <h2>Regional design decisions</h2>
+  <div class="table"><table>
+    <thead><tr><th>Challenge</th><th>Architectural response</th></tr></thead>
+    <tbody>
+      <tr><td>Diverse languages</td><td>Runtime UI translation from one source; agents reply in the citizen's language; speech models handle code-mixed Hinglish. A new language is configuration, not development.</td></tr>
+      <tr><td>Cultural sensitivity</td><td>Per-agent personas: respectful address, short spoken turns, patience with elderly users, native-script language names.</td></tr>
+      <tr><td>Fragmented ministry systems</td><td>Each department sits behind its own specialist agent and tools; the router and life-event bundles coordinate across them without merging their data. Ministry systems connect at the tool layer.</td></tr>
+      <tr><td>Data localisation</td><td>Region-pinned deployment with private networking to the data tier; only the current service's data is placed in prompts.</td></tr>
+      <tr><td>Low-literacy access</td><td>Voice discovery, conversational forms, a kiosk mode for assisted counters, and life-event icons instead of department names.</td></tr>
+      <tr><td>Secure cross-department sharing</td><td>Stakeholder-scoped records, minimal data passed between services, managed identities and a full status history on every record.</td></tr>
+      <tr><td>National scale</td><td>Stateless web tier, queue-based workers and shared state scale horizontally; serverless database.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="security">
+  <h2>Security and responsible AI</h2>
+  <div class="two-col">
+    <div>
+      <h3>Security</h3>
+      <ul>
+        <li>No API keys anywhere: database, storage, cache, speech, translation, OCR and models all use Microsoft Entra ID.</li>
+        <li>Least-privilege identities, including a dedicated identity used only for translation.</li>
+        <li>Short-lived speech tokens and a server-side realtime proxy keep AI credentials out of the browser.</li>
+        <li>The application reaches the database over a private endpoint; public database access is disabled.</li>
+        <li>Documents are downloaded through time-limited links; reviewers are scoped to their department.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Responsible AI</h3>
+      <ul>
+        <li>The AI recommends; a named official decides any contested case.</li>
+        <li>Records, taxes and rebates come from tools and data, never from model memory.</li>
+        <li>Each agent refuses requests outside its service.</li>
+        <li>Citizens confirm a read-back summary before anything is submitted.</li>
+        <li>Every status change is recorded with who made it and when.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="decisions">
+  <h2>Key architecture decisions</h2>
+
+  <div class="decision">
+    <h3>Organise by life event, not department</h3>
+    <dl>
+      <dt>Decision</dt><dd>Citizens state what happened; the portal maps it to an ordered bundle of services across departments.</dd>
+      <dt>Rationale</dt><dd>Citizens should not need to know how government is organised to get what they are entitled to.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Router pattern over native agent delegation</h3>
+    <dl>
+      <dt>Decision</dt><dd>A discovery agent routes; the application runs each specialist directly and executes every tool call.</dd>
+      <dt>Rationale</dt><dd>Form capture, records and validation need app-side tools, thread isolation and full observability.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>The form is filled by tool calls</h3>
+    <dl>
+      <dt>Decision</dt><dd>The agent confirms each validated field through a tool; the application owns the form state.</dd>
+      <dt>Rationale</dt><dd>What the citizen sees on screen is exactly what will be submitted, whichever way it was spoken or typed.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Translate at runtime from one source</h3>
+    <dl>
+      <dt>Decision</dt><dd>English templates are the only source; Azure Translator localises every page on demand, with a shared cache.</dd>
+      <dt>Rationale</dt><dd>22 languages with no translation files to maintain, and new pages are multilingual from day one.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>Asynchronous agent work</h3>
+    <dl>
+      <dt>Decision</dt><dd>Chat turns are queued to a separate worker; state lives in shared Redis, never in one process's memory.</dd>
+      <dt>Rationale</dt><dd>Long agent runs cannot block the web tier, and both tiers scale out independently.</dd>
+    </dl>
+  </div>
+
+  <div class="decision">
+    <h3>People decide contested evidence</h3>
+    <dl>
+      <dt>Decision</dt><dd>Clean validations proceed automatically; conflicts become reviewer cases with the AI's evidence.</dd>
+      <dt>Rationale</dt><dd>Speed for the majority without an AI ever rejecting a citizen on its own.</dd>
+    </dl>
+  </div>
+</section>
+
+<section id="roadmap">
+  <h2>Delivery and roadmap</h2>
+  <div class="two-col">
+    <div>
+      <h3>Phase 1: delivered</h3>
+      <ul>
+        <li>Newborn journey: birth certificate, ration card, immunization card and welfare schemes</li>
+        <li>Property tax voice kiosk with UPI payment</li>
+        <li>Voice discovery and AI-driven form completion from speech</li>
+        <li>Website translation into 22 languages</li>
+        <li>Document validation with human-in-the-loop review</li>
+        <li>Hosted on Azure Container Apps with private data access and keyless authentication</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Next phases</h3>
+      <ul>
+        <li>Further life events: death in family, marriage, business, senior citizen, moving city</li>
+        <li>National identity, DigiLocker and ministry system integration</li>
+        <li>Digitally signed certificates</li>
+        <li>Speech in more Indian languages</li>
+        <li>WhatsApp and telephony channels</li>
+        <li>Autoscaling and monitoring for national scale</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+</main>
+</div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Prachi Trivedi · Solution Architect</span>
+    <span><a href="../">All solutions</a> · <a href="https://github.com/PrachiTrivedi18">GitHub</a></span>
+  </div>
+</footer>
+
+</body>
+</html>
